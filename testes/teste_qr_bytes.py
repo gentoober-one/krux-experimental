@@ -1,6 +1,11 @@
 import ast
+import io
+import marshal
 import os
+import tarfile
+import types
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +33,25 @@ class TesteLeituraQR(unittest.TestCase):
         codigos[:] = [SimpleNamespace(data=b"um"), SimpleNamespace(data=b"dois")]
         ambiente["analyze_pixels_callback"](leitor, b"", (1, 1), None, None, None)
         self.assertEqual(resultado.pop(), [])
+
+    @unittest.skipUnless(os.environ.get("KRUX_APK_TESTE"), "Defina KRUX_APK_TESTE para o APK de ensaio")
+    def test_bytecode_do_apk_preserva_qr_binario(self):
+        with zipfile.ZipFile(os.environ["KRUX_APK_TESTE"]) as apk:
+            with tarfile.open(fileobj=io.BytesIO(apk.read("assets/private.tar")), mode="r:*") as pacote:
+                codigo = marshal.loads(pacote.extractfile("mocks/qrreader.pyc").read()[16:])
+        classe = next(item for item in codigo.co_consts if isinstance(item, types.CodeType) and item.co_name == "QRReader")
+        metodo = next(item for item in classe.co_consts if isinstance(item, types.CodeType) and item.co_name == "analyze_pixels_callback")
+        encontrados = []
+        dados = [SimpleNamespace(data=b"\xff\x00")]
+        ambiente = {
+            "Image": SimpleNamespace(frombytes=lambda **argumentos: None),
+            "pyzbar": SimpleNamespace(decode=lambda *argumentos, **opcoes: dados),
+            "ZBarSymbol": SimpleNamespace(QRCODE=1),
+            "Mockqrcode": lambda conteudo: conteudo,
+        }
+        leitor = SimpleNamespace(make_thread_safe=lambda codigos, pixels: encontrados.append(codigos))
+        types.FunctionType(metodo, ambiente)(leitor, b"", (1, 1), None, None, None)
+        self.assertEqual(encontrados, [[b"\xff\x00"]])
 
 
 if __name__ == "__main__":
