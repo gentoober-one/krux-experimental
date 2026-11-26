@@ -1,0 +1,59 @@
+--- a/main.py
++++ b/main.py
+@@ -1,5 +1,7 @@
+ import sys
+ import threading
++import time
++import os
+ sys.path.append("./src")
+ # embit ships as a git submodule under vendor/; its package lives in the
+ # repo's src/ dir, so expose that path for `import embit`.
+@@ -133,11 +135,25 @@
+             self.remove_widget(self.camera_widget)
+ 
+     def android_back_click(self, window,key,*largs):
++        self.ultimo_toque = time.monotonic()
+         if key in [27, 1001]:
+             buttons_control.page_event_flag = True
+             return True
+         
++    def registrar_atividade(self, janela, evento, movimento):
++        if evento == "begin" and movimento.is_touch:
++            self.ultimo_toque = time.monotonic()
++
++    def encerrar_sessao(self):
++        # Os objetos Python e as cópias mantidas por bibliotecas vivem no processo.
++        try:
++            mActivity.finishAndRemoveTask()
++        finally:
++            os._exit(0)
++
+     def start_thread(self):
++        self.ultimo_toque = time.monotonic()
++        Window.bind(on_motion=self.registrar_atividade)
+         Window.bind(on_keyboard=self.android_back_click)
+         self.lcd_widget.bind(pressed=self.btn_pressed)
+         self.lcd_widget.bind(released=self.btn_released)
+@@ -154,6 +170,10 @@
+         Clock.schedule_interval(self.shut_down_monitor, 1)
+ 
+     def shut_down_monitor(self, dt):
++        from src.krux.auto_shutdown import auto_shutdown
++        limite = auto_shutdown.shutdown_time
++        if platform == "android" and limite and time.monotonic() - self.ultimo_toque >= limite:
++            self.encerrar_sessao()
+         if self.stop:
+             # self.qrreader.disconnect_camera()
+             App.get_running_app().stop()
+@@ -183,6 +203,11 @@
+             Window.bind(on_resize=hide_landscape_status_bar)
+         return RootWidget()
+ 
++    def on_pause(self):
++        if platform == "android" and getattr(self.root, "ctx", None) is not None:
++            self.root.encerrar_sessao()
++        return super().on_pause()
++
+     def on_start(self):
+         self.dont_gc = AndroidPermissions(self.start_app)
+ 

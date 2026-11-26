@@ -36,7 +36,7 @@ def aplicar_alteracoes(pasta):
     shutil.copyfile(RAIZ / "alteracoes" / destino.name, destino)
 
 
-def principal():
+def principal(preparar=aplicar_alteracoes, extrair_codigo=False):
     argumentos = argparse.ArgumentParser(description=__doc__)
     for nome in ("original", "apktool", "zipalign", "saida"):
         argumentos.add_argument("--" + nome, type=Path, required=True)
@@ -50,8 +50,9 @@ def principal():
         decodificado = pasta / "decodificado"
         comando = ["java", "-jar", str(opcoes.apktool.resolve())]
         estrutura = ["-p", str(pasta / "framework")]
-        subprocess.run(comando + ["d", "-s", *estrutura, "-o", str(decodificado), str(opcoes.original.resolve())], check=True)
-        aplicar_alteracoes(decodificado)
+        modo_codigo = [] if extrair_codigo else ["-s"]
+        subprocess.run(comando + ["d", *modo_codigo, *estrutura, "-o", str(decodificado), str(opcoes.original.resolve())], check=True)
+        preparar(decodificado)
         pacote = pasta / "reconstruido.apk"
         subprocess.run(comando + ["b", *estrutura, "-o", str(pacote), str(decodificado)], check=True)
         alinhado = pasta / "alinhado.apk"

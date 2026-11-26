@@ -1,0 +1,28 @@
+--- a/src/krux/encryption.py
++++ b/src/krux/encryption.py
+@@ -20,7 +20,7 @@
+ # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ # THE SOFTWARE.
+ 
+-from kivy.storage.jsonstore import JsonStore  # Custom for Android
++from .armazenamento_atomico import ArmazemAtomico
+ import ujson as json
+ import hashlib
+ from krux import kef
+@@ -41,7 +41,7 @@
+ 
+     def __init__(self) -> None:
+         # Custom for Android
+-        self.stored = JsonStore(STORE_FILE_PATH)
++        self.stored = ArmazemAtomico(STORE_FILE_PATH)
+         self.stored_sd = {}
+ 
+     def _deprecated_decrypt(self, key, salt, iterations, mode, payload):
+@@ -150,5 +150,5 @@
+             # Custom for Android
+             try:
+                 self.stored.delete(mnemonic_id)
+-            except:
+-                raise("Error deleting mnemonic from storage")
++            except (OSError, KeyError, ValueError) as erro:
++                raise ValueError("Falha ao excluir o registro") from erro

@@ -1,0 +1,152 @@
+--- a/src/krux/key.py
++++ b/src/krux/key.py
+@@ -20,10 +20,9 @@
+ # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ # THE SOFTWARE.
+ # pylint: disable=W0102
+-import time
+ 
+ from collections import namedtuple
+-import urandom as random
++from random import SystemRandom
+ from binascii import hexlify
+ from hashlib import sha256
+ from embit import bip32, bip39
+@@ -346,8 +345,7 @@
+         if len(words) != 11 and len(words) != 23:
+             raise ValueError("must provide 11 or 23 words")
+ 
+-        random.seed(int(time.ticks_ms() + entropy))
+-        return random.choice(Key.get_final_word_candidates(words))
++        return SystemRandom().choice(Key.get_final_word_candidates(words))
+ 
+     @staticmethod
+     def get_default_derivation(policy_type, network, account=0, script_type=P2WPKH):
+--- a/src/krux/pages/mnemonic_loader.py
++++ b/src/krux/pages/mnemonic_loader.py
+@@ -470,7 +470,11 @@
+                         break
+ 
+                 if word not in WORDLIST and word == "":
+-                    word = Key.pick_final_word(self.ctx.input.entropy, words)
++                    try:
++                        word = Key.pick_final_word(self.ctx.input.entropy, words)
++                    except (OSError, NotImplementedError):
++                        self.flash_error(t("Insufficient entropy!"))
++                        return MENU_CONTINUE
+ 
+                 self.ctx.display.clear()
+                 if word_num in (word, ""):
+--- a/mocks/sensor.py
++++ b/mocks/sensor.py
+@@ -44,8 +44,8 @@
+         # Convert the flat list of bytes into a 4-channel image array (width x height x 4)
+         try:
+             image_array = np.frombuffer(img, dtype=np.uint8).reshape((height, width, 4))
+-        except:
+-            set_all_to(10) # If the image format is not standard, set all to 10 to pass the entropy check
++        except (TypeError, ValueError, BufferError):
++            set_all_to(0)
+             return
+ 
+         # Separate the R, G, and B channels
+@@ -103,7 +103,7 @@
+         codes = self.qrreader.pick_annotations()
+         self.m.get_frame.return_value = None
+         self.m.find_qrcodes.return_value = codes
+-        img = self.qrreader.pick_snapshot_bytes()
++        img = bytes(self.qrreader.pick_snapshot_bytes())
+         self.m.to_bytes.return_value = img
+         if len(img) == 640*480*4:
+             width = 640
+@@ -111,7 +111,7 @@
+         else: # tries with 320x240
+             width = 320
+             height = 240
+-        self.m.get_statistics.return_value = MockStatistics(self.qrreader.pick_snapshot_bytes(), height, width)
++        self.m.get_statistics.return_value = MockStatistics(img, height, width)
+         self.m.width.return_value = width
+         self.m.height.return_value = height
+         return self.m
+--- a/src/krux/pages/capture_entropy.py
++++ b/src/krux/pages/capture_entropy.py
+@@ -21,6 +21,8 @@
+ # THE SOFTWARE.
+ 
+ import math
++import hashlib
++import os
+ from . import Page
+ from ..display import FONT_HEIGHT, BOTTOM_LINE, BOTTOM_PROMPT_LINE
+ from ..krux_settings import t
+@@ -38,6 +40,16 @@
+ POOR_ENTROPY = 1
+ GOOD_ENTROPY = 2
+ UNKNOWN_ENTROPY = 3
++
++
++def combinar_entropia(quadro):
++    aleatorio = os.urandom(32)
++    if len(aleatorio) != 32:
++        raise OSError("Falha na fonte de entropia do sistema")
++    resumo = hashlib.sha256(b"Krux Android camera v2\x00")
++    resumo.update(aleatorio)
++    resumo.update(quadro)
++    return resumo.digest()
+ 
+ 
+ class CameraEntropy(Page):
+@@ -136,7 +148,6 @@
+ 
+     def capture(self, show_entropy_details=True):
+         """Captures camera's entropy as the hash of image buffer"""
+-        import hashlib
+         import gc
+         import sensor
+         import shannon
+@@ -182,6 +193,9 @@
+         img_bytes = img.to_bytes()
+         img_pixels = img.width() * img.height()
+         del img
++        if not img_bytes or len(img_bytes) != img_pixels * 4:
++            self.flash_error(t("Insufficient entropy!"))
++            return None
+ 
+         # Android custom
+         # Calculate Shannon's entropy:
+@@ -209,10 +223,8 @@
+         if show_entropy_details:
+             self.ctx.display.draw_centered_text(entropy_msg, highlight_prefix=":")
+             self.ctx.input.wait_for_button()
+-        hasher = hashlib.sha256()
+-        image_len = len(img_bytes)
+-        hasher_index = 0
+-        while hasher_index < image_len:
+-            hasher.update(img_bytes[hasher_index : hasher_index + 128])
+-            hasher_index += 128
+-        return hasher.digest()
++        try:
++            return combinar_entropia(img_bytes)
++        except (OSError, NotImplementedError):
++            self.flash_error(t("Insufficient entropy!"))
++            return None
+--- a/src/krux/pages/login.py
++++ b/src/krux/pages/login.py
+@@ -136,17 +136,8 @@
+             camera_entropy = CameraEntropy(self.ctx)
+             entropy_bytes = camera_entropy.capture()
+             if entropy_bytes is not None:
+-                import binascii
+                 from embit.bip39 import mnemonic_from_bytes
+                 from ..bip39 import entropy_checksum
+-
+-                entropy_hash = binascii.hexlify(entropy_bytes).decode()
+-                self.ctx.display.clear()
+-                self.ctx.display.draw_centered_text(
+-                    t("SHA256 of snapshot:") + "\n\n%s" % entropy_hash,
+-                    highlight_prefix=":",
+-                )
+-                self.ctx.input.wait_for_button()
+ 
+                 # Checks if user wants to create a double mnemonic
+                 if len_mnemonic == EXTRA_MNEMONIC_LENGTH_FLAG:

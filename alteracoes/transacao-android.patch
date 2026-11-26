@@ -1,0 +1,91 @@
+--- a/src/krux/psbt.py
++++ b/src/krux/psbt.py
+@@ -375,16 +375,64 @@
+             )
+         return message_seq
+ 
++    def _conferir_valores(self):
++        """Confere os dados que sustentam a taxa exibida antes da assinatura."""
++        from embit import script
++
++        total_entradas = 0
++        limite = 21_000_000 * 100_000_000
++        for entrada in self.psbt.inputs:
++            anterior = entrada.non_witness_utxo
++            testemunha = entrada.witness_utxo
++            if anterior is not None and not 0 <= entrada.vout < len(anterior.vout):
++                raise ValueError("Índice de saída anterior inválido")
++
++            # O embit também confere o hash preservado na leitura compactada.
++            verificada = entrada.verify(ignore_missing=True)
++            if verificada:
++                referencia = (anterior.vout[entrada.vout] if anterior is not None
++                              else entrada._utxo)
++                if referencia is None:
++                    raise ValueError("Saída anterior indisponível")
++                if testemunha is not None and (testemunha.value != referencia.value or
++                        testemunha.script_pubkey.data != referencia.script_pubkey.data):
++                    raise ValueError("Dados da saída anterior divergentes")
++            else:
++                # Para mais de uma entrada, a taxa depende de todos os prevouts.
++                if len(self.psbt.inputs) > 1:
++                    raise ValueError("Com várias entradas, inclua todas as transações anteriores completas")
++                referencia = testemunha
++                if referencia is None:
++                    raise ValueError("Saída anterior indisponível")
++                programa = referencia.script_pubkey
++                if programa.script_type() == "p2sh":
++                    resgate = entrada.redeem_script
++                    if resgate is None or script.p2sh(resgate).data != programa.data:
++                        raise ValueError("Script de resgate ausente ou divergente")
++                    programa = resgate
++                    if programa.script_type() not in ("p2wpkh", "p2wsh"):
++                        raise ValueError("Esta entrada exige a transação anterior completa")
++                if programa.script_type() not in ("p2wpkh", "p2wsh", "p2tr"):
++                    raise ValueError("Esta entrada exige a transação anterior completa")
++            if not 0 <= referencia.value <= limite:
++                raise ValueError("Valor de entrada inválido")
++            total_entradas += referencia.value
++
++        if total_entradas > limite:
++            raise ValueError("Valor total das entradas inválido")
++        total_saidas = 0
++        for saida in self.psbt.outputs:
++            if not 0 <= saida.value <= limite:
++                raise ValueError("Valor de saída inválido")
++            total_saidas += saida.value
++        if total_saidas > total_entradas:
++            raise ValueError("Taxa negativa")
++        return total_entradas
++
+     def outputs(self):
+         """Returns a list of messages describing where amounts are going"""
+ 
+-        inp_amount = 0
+-        for inp in self.psbt.inputs:
+-            if inp.witness_utxo:
+-                inp_amount += inp.witness_utxo.value
+-            elif inp.non_witness_utxo:  # Legacy
+-                # Retrieve the value from the specified output in the non_witness_utxo
+-                inp_amount += inp.non_witness_utxo.vout[inp.vout].value
++        inp_amount = self._conferir_valores()
+         resume_inputs_str = (
+             (t("Inputs (%d):") % len(self.psbt.inputs))
+             + self._btc_render(inp_amount)
+@@ -680,6 +728,7 @@
+ 
+     def add_signatures(self):
+         """Add signatures to PSBT"""
++        self._conferir_valores()
+         self.check_sighash()
+         sigs_added = self.psbt.sign_with(self.wallet.key.root, with_sp_shares=False)
+         if sigs_added == 0:
+@@ -722,6 +771,8 @@
+         """Signs the PSBT and preserves necessary fields for the final transaction"""
+         has_sp = self._has_sp
+         if has_sp:
++            self._conferir_valores()
++            self.check_sighash()
+             eligible, input_privkeys = self._validate_sp_signing_inputs()
+             self._populate_silent_payment_outputs(input_privkeys, eligible)
+             self._derive_sp_output_scripts(input_privkeys)

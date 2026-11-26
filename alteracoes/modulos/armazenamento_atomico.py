@@ -1,0 +1,65 @@
+"""Armazenamento Android de envelopes cifrados, compatível com o JSON anterior."""
+import fcntl
+import json
+import os
+import tempfile
+from contextlib import contextmanager
+
+
+class ArmazemAtomico:
+    def __init__(self, caminho):
+        self.caminho = os.path.abspath(caminho)
+        self.pasta = os.path.dirname(self.caminho)
+
+    def _ler(self):
+        try:
+            entrada = open(self.caminho, encoding="utf-8")
+        except FileNotFoundError:
+            return {}
+        with entrada:
+            dados = json.load(entrada)
+        if not isinstance(dados, dict):
+            raise ValueError("Formato de armazenamento inválido")
+        return dados
+
+    def __iter__(self):
+        return iter(self._ler())
+
+    def get(self, identificador):
+        return self._ler()[identificador]
+
+    @contextmanager
+    def _alterar(self):
+        descritor = os.open(self.caminho + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+        with os.fdopen(descritor, "r+b") as trava:
+            fcntl.flock(trava, fcntl.LOCK_EX)
+            dados = self._ler()
+            yield dados
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.pasta,
+                                             prefix=".krux-", delete=False) as saida:
+                temporario = saida.name
+                try:
+                    json.dump(dados, saida, ensure_ascii=True, separators=(",", ":"))
+                    saida.flush()
+                    os.fsync(saida.fileno())
+                except BaseException:
+                    os.unlink(temporario)
+                    raise
+            try:
+                os.replace(temporario, self.caminho)
+            finally:
+                if os.path.exists(temporario):
+                    os.unlink(temporario)
+            pasta = os.open(self.pasta, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(pasta)
+            finally:
+                os.close(pasta)
+
+    def put(self, identificador, **campos):
+        with self._alterar() as dados:
+            dados[identificador] = campos
+
+    def delete(self, identificador):
+        with self._alterar() as dados:
+            del dados[identificador]

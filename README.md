@@ -1,5 +1,11 @@
 # Krux Experimental
 
+## Candidata local exp.2
+
+Nesta revisão alterei a geração de entropia, a conferência de entradas e taxas antes da assinatura, a gravação dos envelopes cifrados e a proteção da interface Android. A candidata usa um identificador separado. Seu uso indicado continua sendo o teste com carteiras fictícias. [Resultados e limitações](documentacao/REVISAO-EXP2.md) · [Reconstrução da exp.2](documentacao/REPRODUCAO-EXP2.md).
+
+## Primeira experimental publicada
+
 Minha versão de testes do Krux Mobile para Android, baseada na `26.06.beta1.A_02`. Alterei as regras de backup porque o aplicativo pode manter dados de carteira no armazenamento privado. A versão de origem também é destinada a testes com carteiras fictícias. [Lançamento original](https://github.com/selfcustody/KruxMobileApp/releases/tag/26.06.beta1.A_02).
 
 ## O que alterei
