@@ -1,0 +1,28 @@
+--- a/src/krux/psbt.py
++++ b/src/krux/psbt.py
+@@ -742,8 +742,17 @@
+ 
+         gc.collect()
+ 
++    def _verificar_modalidade(self):
++        from .key import TYPE_MULTISIG, TYPE_MINISCRIPT, TYPE_SILENT_PAYMENT
++
++        if self._has_sp or self.wallet.key.policy_type in (
++            TYPE_MULTISIG, TYPE_MINISCRIPT, TYPE_SILENT_PAYMENT
++        ) or self.policy.get("type") == P2TR:
++            raise ValueError("Assinatura desta modalidade está desativada até a conclusão dos testes")
++
+     def add_signatures(self):
+         """Add signatures to PSBT"""
++        self._verificar_modalidade()
+         self._conferir_valores()
+         self.check_sighash()
+         sigs_added = self.psbt.sign_with(self.wallet.key.root, with_sp_shares=False)
+@@ -785,6 +794,7 @@
+ 
+     def sign(self, trim=True):
+         """Signs the PSBT and preserves necessary fields for the final transaction"""
++        self._verificar_modalidade()
+         has_sp = self._has_sp
+         if has_sp:
+             self._conferir_valores()

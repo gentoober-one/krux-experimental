@@ -202,6 +202,25 @@ def testar(referencia):
             _, percentual = PSBTSigner(self.carteira, pacote.serialize(), 0).outputs()
             self.assertEqual(percentual, 100.0)
 
+        def test_modalidades_pendentes_recusam_antes_de_assinar(self):
+            from krux.key import TYPE_MULTISIG, TYPE_MINISCRIPT, TYPE_SILENT_PAYMENT, P2TR
+
+            for modalidade in (TYPE_MULTISIG, TYPE_MINISCRIPT, TYPE_SILENT_PAYMENT, "taproot", "saida-sp"):
+                with self.subTest(modalidade=modalidade):
+                    self.carteira.key.policy_type = TYPE_SINGLESIG
+                    pacote, _ = self.preparar()
+                    assinador = PSBTSigner(self.carteira, pacote.serialize(), 0)
+                    if modalidade == "taproot":
+                        assinador.policy["type"] = P2TR
+                    elif modalidade == "saida-sp":
+                        assinador._has_sp = True
+                    else:
+                        assinador.wallet.key.policy_type = modalidade
+                    for operacao in (assinador.sign, assinador.add_signatures):
+                        with self.assertRaisesRegex(ValueError, "modalidade está desativada"):
+                            operacao()
+                        self.assertFalse(assinador.psbt.inputs[0].partial_sigs)
+
         def test_troco_independe_da_ordem_das_derivacoes(self):
             pacote, _ = self.preparar()
             assinador = PSBTSigner(self.carteira, pacote.serialize(), 0)
