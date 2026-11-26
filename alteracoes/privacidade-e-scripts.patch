@@ -1,0 +1,92 @@
+--- a/src/krux/pages/datum_tool.py
++++ b/src/krux/pages/datum_tool.py
+@@ -412,7 +412,6 @@
+             self.flash_error(t("Clipboard is empty or not available."))
+             return MENU_CONTINUE
+ 
+-        print("Loaded from clipboard:", content)
+         page = DatumTool(self.ctx)
+         page.contents, page.title = content, t("Clipboard Text")
+         return page.view_contents()
+--- a/src/krux/pages/home_pages/bip85.py
++++ b/src/krux/pages/home_pages/bip85.py
+@@ -151,11 +151,6 @@
+                     t("QR Code"),
+                     lambda: self._base64_password_qr(password, t("Base64 Password")),
+                 ),
+-                (
+-                    # Custom for Android
+-                    "Copy to Clipboard",
+-                    lambda: self.copy_to_clipboard(password),
+-                ),
+             ]
+             self.ctx.display.clear()
+             info_len = self.ctx.display.draw_hcentered_text(
+--- a/src/krux/pages/qr_view.py
++++ b/src/krux/pages/qr_view.py
+@@ -50,13 +50,14 @@
+ class SeedQRView(Page):
+     """Tools to visualize and transcript Seed QRs"""
+ 
+-    def __init__(self, ctx, binary=False, data=None, title=None):
++    def __init__(self, ctx, binary=False, data=None, title=None, copiar_publico=False):
+         super().__init__(ctx, None)
+         self.ctx = ctx
+         self.binary = binary
+ 
+         # Custom for Android
+         self.data = data
++        self.copiar_publico = copiar_publico
+ 
+         if data:
+             self.code = qrcode.encode(data)  # pylint: disable=E1101
+@@ -574,7 +575,7 @@
+                 (t("Return to QR Viewer"), lambda: None),
+                 (t("Toggle Brightness"), toggle_brightness),
+                 # Custom for Android
+-                ("Copy to Clipboard", copy_to_clipboard),
++                ("Copy to Clipboard", copy_to_clipboard if self.copiar_publico else None),
+                 (t("Print as QR"), printer_func),
+             ]
+             submenu = Menu(self.ctx, qr_menu, back_label=t("Back to Menu"))
+--- a/src/krux/pages/home_pages/addresses.py
++++ b/src/krux/pages/home_pages/addresses.py
+@@ -227,7 +227,7 @@
+         """Show addr provided as a QRCode"""
+         from ..qr_view import SeedQRView
+ 
+-        seed_qr_view = SeedQRView(self.ctx, data=addr, title=title)
++        seed_qr_view = SeedQRView(self.ctx, data=addr, title=title, copiar_publico=True)
+         seed_qr_view.display_qr(
+             allow_export=True,
+             transcript_tools=False,
+--- a/src/krux/encryption.py
++++ b/src/krux/encryption.py
+@@ -130,7 +130,7 @@
+         else:
+             #Custom for Android
+             try:
+-                self.stored.put(mnemonic_id, b64_kef = b64_kef)
++                self.stored.criar(mnemonic_id, b64_kef = b64_kef)
+             except:
+                 return False
+             return True
+--- a/src/krux/psbt.py
++++ b/src/krux/psbt.py
+@@ -414,6 +414,16 @@
+                         raise ValueError("Esta entrada exige a transação anterior completa")
+                 if programa.script_type() not in ("p2wpkh", "p2wsh", "p2tr"):
+                     raise ValueError("Esta entrada exige a transação anterior completa")
++            programa = referencia.script_pubkey
++            if entrada.redeem_script is not None:
++                if programa.script_type() != "p2sh" or script.p2sh(entrada.redeem_script).data != programa.data:
++                    raise ValueError("Script de resgate divergente")
++                programa = entrada.redeem_script
++            if entrada.witness_script is not None:
++                if programa.script_type() != "p2wsh" or script.p2wsh(entrada.witness_script).data != programa.data:
++                    raise ValueError("Script testemunha divergente")
++            if programa.script_type() == "p2wsh" and entrada.witness_script is None:
++                raise ValueError("Script testemunha ausente")
+             if not 0 <= referencia.value <= limite:
+                 raise ValueError("Valor de entrada inválido")
+             total_entradas += referencia.value

@@ -1,0 +1,18 @@
+--- a/mocks/qrreader.py
++++ b/mocks/qrreader.py
+@@ -60,8 +60,13 @@
+         pil_image = Image.frombytes(mode='RGBA', size=image_size, data=pixels)
+         barcodes = pyzbar.decode(pil_image, symbols=[ZBarSymbol.QRCODE])
+         codes = []
+-        if barcodes:
+-            codes.append(Mockqrcode(barcodes[0].data.decode()))
++        if len(barcodes) == 1:
++            dados = barcodes[0].data
++            try:
++                dados = dados.decode("utf-8")
++            except UnicodeDecodeError:
++                pass
++            codes.append(Mockqrcode(dados))
+         self.make_thread_safe(codes, pixels) ## A COPY of the list
+ 
+     @mainthread

@@ -1,0 +1,14 @@
+--- a/src/krux/pages/datum_tool.py
++++ b/src/krux/pages/datum_tool.py
+@@ -759,11 +759,6 @@
+             menu.append((t("Convert Datum"), lambda: "convert_begin"))
+             menu.append((t("QR Code"), lambda: "export_qr"))
+ 
+-            # when not sensitive, allow export to sd
+-            if not self.sensitive:
+-                # Custom for Android
+-                menu.append(("Export to Clipboard", lambda: "export_clip"))
+-
+         else:
+             if isinstance(self.contents, bytes):
+                 if self.history and self.history[-1] == "HEX":

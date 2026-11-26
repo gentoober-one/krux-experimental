@@ -1,0 +1,32 @@
+--- a/src/krux/psbt.py
++++ b/src/krux/psbt.py
+@@ -332,16 +332,17 @@
+ 
+         return prefix + BTC_SYMBOL + THIN_SPACE + "%s" % format_btc(amount)
+ 
+-    def _get_resume_fee(self, inp_amount, out_amount, output_policy_count):
++    def _get_resume_fee(self, inp_amount, out_amount, output_policy_count, valor_pagamento):
+         from .format import replace_decimal_separator
+ 
+         fee = inp_amount - out_amount
+ 
+         # fee percent with 1 decimal precision using math.ceil (minimum of 0.1)
+-        if out_amount > 0:
++        base = valor_pagamento if valor_pagamento > 0 else out_amount
++        if base > 0:
+             fee_percent = max(
+                 0.1,
+-                (((fee * 10000 // out_amount) + 9) // 10) / 10,
++                (((fee * 10000 // base) + 9) // 10) / 10,
+             )
+         else:
+             fee_percent = 100.0
+@@ -514,7 +515,7 @@
+             )
+ 
+         resume_fee_str, fee_percent = self._get_resume_fee(
+-            inp_amount, self_amount + change_amount + spend_amount, output_policy_count
++            inp_amount, self_amount + change_amount + spend_amount, output_policy_count, spend_amount
+         )
+ 
+         messages = []

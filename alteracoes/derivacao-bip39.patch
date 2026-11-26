@@ -1,0 +1,69 @@
+--- a/src/krux/key.py
++++ b/src/krux/key.py
+@@ -155,6 +155,10 @@
+ SilentPaymentKeys = namedtuple(
+     "SilentPaymentKeys", ["scan_privkey", "spend_privkey", "spend_pubkey"]
+ )
++
++
++class PassphraseLegada(str):
++    """Mantém a derivação histórica ao recuperar uma carteira existente."""
+ 
+ 
+ class Key:
+@@ -236,6 +240,11 @@
+     @classmethod
+     def extract_root(cls, mnemonic, passphrase, network):
+         """Calculate and return the BIP32 root key based on mnemonic"""
++        if not isinstance(passphrase, PassphraseLegada):
++            from unicodedata import normalize
++
++            mnemonic = normalize("NFKD", mnemonic)
++            passphrase = normalize("NFKD", passphrase)
+         return bip32.HDKey.from_seed(
+             bip39.mnemonic_to_seed(mnemonic, passphrase), version=network["xprv"]
+         )
+--- a/src/krux/pages/wallet_settings.py
++++ b/src/krux/pages/wallet_settings.py
+@@ -93,24 +93,18 @@
+                 except:
+                     self.flash_error(t("Failed to load"))
+                     continue
+-            # Check if passphrase string is within ascii range
++            from ..themes import theme
++            from ..key import Key, PassphraseLegada
++
+             if any(byte > 126 for byte in passphrase.encode()):
+                 self.ctx.display.clear()
+                 self.ctx.display.draw_hcentered_text(
+-                    t(
+-                        "Non-ASCII characters were detected in your passphrase. "
+-                        "Krux cannot guarantee that other wallets will derive the "
+-                        "same key."
+-                    )
++                    "Para recuperar uma carteira criada pela versão anterior, "
++                    "escolha a derivação anterior. A derivação BIP39 usa NFKD."
+                 )
+-                if not self.prompt(
+-                    t("Proceed?"),
+-                    BOTTOM_PROMPT_LINE,
+-                ):
+-                    continue
+-
+-            from ..themes import theme
+-            from ..key import Key
++                if self.prompt("Usar derivação anterior?", BOTTOM_PROMPT_LINE):
++                    passphrase = PassphraseLegada(passphrase)
++
+ 
+             self.ctx.display.clear()
+             self.ctx.display.draw_hcentered_text(
+@@ -123,7 +117,7 @@
+                 theme.highlight_color,
+             )
+             self.ctx.display.draw_hcentered_text(
+-                passphrase, DEFAULT_PADDING + FONT_HEIGHT * 3
++                "*" * len(passphrase), DEFAULT_PADDING + FONT_HEIGHT * 3
+             )
+             if self.prompt(
+                 t("Proceed?"),
