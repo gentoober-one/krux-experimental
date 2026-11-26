@@ -103,6 +103,35 @@ def testar(referencia):
             with self.assertRaisesRegex(ValueError, "Script de resgate"):
                 assinador._conferir_valores()
 
+        @unittest.skipIf(referencia, "Verificação de scripts da nova revisão")
+        def test_compromisso_com_transacao_anterior_completa(self):
+            testemunha = script.Script(b"\x51")
+            for aninhada in (False, True):
+                with self.subTest(aninhada=aninhada):
+                    programa = script.p2wsh(testemunha)
+                    bloqueio = script.p2sh(programa) if aninhada else programa
+                    anterior = transaction.Transaction(
+                        vin=[transaction.TransactionInput(bytes.fromhex("13" * 32), 0)],
+                        vout=[transaction.TransactionOutput(100_000, bloqueio)],
+                    )
+                    transacao = transaction.Transaction(
+                        vin=[transaction.TransactionInput(anterior.txid(), 0)],
+                        vout=[transaction.TransactionOutput(99_000, bloqueio)],
+                    )
+                    pacote = psbt.PSBT(transacao)
+                    entrada = pacote.inputs[0]
+                    entrada.non_witness_utxo = anterior
+                    entrada.witness_utxo = anterior.vout[0]
+                    entrada.witness_script = testemunha
+                    if aninhada:
+                        entrada.redeem_script = programa
+                    assinador = PSBTSigner.__new__(PSBTSigner)
+                    assinador.psbt = pacote
+                    self.assertEqual(assinador._conferir_valores(), 100_000)
+                    entrada.witness_script = script.Script(b"\x52")
+                    with self.assertRaisesRegex(ValueError, "Script testemunha divergente"):
+                        assinador._conferir_valores()
+
         def preparar(self, taxa=1000):
             caminho = bip32.parse_path("m/84h/1h/0h")
             raiz = self.carteira.key.root
