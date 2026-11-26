@@ -173,6 +173,22 @@ def testar(referencia):
             _, percentual = PSBTSigner(self.carteira, pacote.serialize(), 0).outputs()
             self.assertEqual(percentual, 100.0)
 
+        def test_troco_independe_da_ordem_das_derivacoes(self):
+            pacote, _ = self.preparar()
+            assinador = PSBTSigner(self.carteira, pacote.serialize(), 0)
+            saida = assinador.psbt.outputs[1]
+            raiz = self.carteira.key.root
+            caminho = bip32.parse_path("m/84h/1h/0h")
+            chave = raiz.derive(caminho + [0, 5]).key.get_public_key()
+            derivacao = psbt.DerivationPath(raiz.my_fingerprint, caminho + [0, 5])
+            originais = list(saida.bip32_derivations.items())
+            saida.bip32_derivations.clear()
+            saida.bip32_derivations[chave] = derivacao
+            saida.bip32_derivations.update(originais)
+            self.assertEqual(assinador._classify_output(assinador.policy, saida), CHANGE)
+            mensagens, _ = assinador.outputs()
+            self.assertTrue(any("Change:" in mensagem for mensagem in mensagens))
+
         def preparar_prevouts(self):
             pacote, _ = self.preparar()
             assinador = PSBTSigner(self.carteira, pacote.serialize(), 0)

@@ -1,0 +1,26 @@
+--- a/src/krux/psbt.py
++++ b/src/krux/psbt.py
+@@ -473,6 +473,7 @@
+         except:
+             # Expected to fail to get xpubs from Miniscript PSBT
+             pass
++        transacao_revisada = self.psbt.tx
+         for i, out in enumerate(self.psbt.outputs):
+             if getattr(out, "sp_data", None) is not None:
+                 # script_pubkey is empty until the sender derives it; skip the
+@@ -483,13 +484,13 @@
+                 output_type = self._classify_output(None, out)
+             else:
+                 out_policy = get_policy(
+-                    out, self.psbt.tx.vout[i].script_pubkey, xpubs, origin_less_xpub
++                    out, transacao_revisada.vout[i].script_pubkey, xpubs, origin_less_xpub
+                 )
+                 output_policy_count[out_policy["type"]] += 1
+                 output_type = self._classify_output(out_policy, out)
+ 
+             address = self._output_address(i, out)
+-            value = self.psbt.tx.vout[i].value
++            value = transacao_revisada.vout[i].value
+ 
+             if output_type == CHANGE:
+                 change_list.append((address, value))

@@ -39,7 +39,8 @@ def recompilar(arquivo, fontes):
             destino.write_bytes(fonte)
         for alteracao in ("entropia-android.patch", "persistencia-android.patch", "sessao-android.patch",
                           "transacao-android.patch", "privacidade-e-scripts.patch", "datum-sem-copia.patch",
-                          "qr-binario.patch", "derivacao-bip39.patch", "alerta-de-taxa.patch"):
+                          "qr-binario.patch", "derivacao-bip39.patch", "alerta-de-taxa.patch",
+                          "classificacao-troco.patch", "revisao-transacao.patch"):
             subprocess.run(["git", "apply", "--whitespace=nowarn", str(RAIZ / "alteracoes" / alteracao)], cwd=pasta, check=True)
         (pasta / ARQUIVO_NOVO).write_bytes((RAIZ / "alteracoes/modulos/armazenamento_atomico_exp3.py").read_bytes())
         substituicoes = {}

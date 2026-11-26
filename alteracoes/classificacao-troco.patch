@@ -1,0 +1,39 @@
+--- a/src/krux/psbt.py
++++ b/src/krux/psbt.py
+@@ -308,19 +308,23 @@
+             # so we only need to check that scriptpubkey is generated from
+             # witness script
+ 
+-            address_from_my_wallet = self.address_belongs_to_descriptor(out)
+-
+-            if self.policy["type"] == P2TR:
+-                if address_from_my_wallet:
+-                    # _ = leafs
+-                    _, der = list(out.taproot_bip32_derivations.values())[0]
+-                    address_is_change = der.derivation[-2] == 1
+-            else:
+-                if address_from_my_wallet:
+-                    address_is_change = (
+-                        len(list(out.bip32_derivations.values())) > 0
+-                        and list(out.bip32_derivations.values())[0].derivation[-2] == 1
+-                    )
++            descriptor = self.wallet.descriptor
++            if descriptor is not None:
++                derivacoes = list(out.bip32_derivations.values())
++                derivacoes.extend(item[1] for item in out.taproot_bip32_derivations.values())
++                ramos = set()
++                for derivacao in derivacoes:
++                    for chave in descriptor.keys:
++                        if not chave.is_extended:
++                            continue
++                        resultado = chave.check_derivation(derivacao)
++                        if resultado:
++                            indice, ramo = resultado
++                            derivado = descriptor.derive(indice, branch_index=ramo)
++                            if derivado.script_pubkey() == out.script_pubkey:
++                                ramos.add(derivacao.derivation[-2] if len(derivacao.derivation) >= 2 else None)
++                address_from_my_wallet = bool(ramos)
++                address_is_change = ramos == {1}
+         if address_is_change:
+             return CHANGE
+         if address_from_my_wallet:
