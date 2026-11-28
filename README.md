@@ -1,8 +1,15 @@
 # Krux Experimental
 
-## Candidata local exp.3.3
+## Experimental exp.3.3
 
-Atualizei o OpenSSL para 3.5.9 e o interpretador para CPython 3.11.18. No Android, a derivação e a assinatura ECDSA usam a libsecp256k1 0.8.0 incluída no APK. A avaliação usa carteiras fictícias e Bitcoin Core em regtest. [Resultados da exp.3.3](documentacao/REVISAO-EXP3.3.md) · [Compilação das bibliotecas](documentacao/COMPILACAO-NATIVA.md).
+Atualizei o OpenSSL para 3.5.9 e o interpretador para CPython 3.11.18. No Android, a derivação e a assinatura ECDSA usam a libsecp256k1 0.8.0 incluída no APK. A avaliação usa carteiras fictícias, Bitcoin Core em regtest e um ensaio de assinatura pela câmera no Galaxy A10s. Esta versão continua destinada a testes, sem fundos reais. [Resultados da exp.3.3](documentacao/REVISAO-EXP3.3.md) · [Compilação das bibliotecas](documentacao/COMPILACAO-NATIVA.md) · [Baixar a exp.3.3](https://github.com/gentoober-one/krux-experimental/releases/tag/v26.06.beta1-android.0.2-exp.3.3).
+
+| Identificação | Valor |
+|---|---|
+| Pacote | `selfcustody.github.io.krux.experimental` |
+| Versão | `26.06.0-exp.3.3`, código `1024260606` |
+| SHA-256 do APK | `df2070311467d2536aea5cb13de36b6c193087a89777a7edbd95c99f9f11a885` |
+| SHA-256 do certificado | `cb5ce3814683547aefd6005e8d711a9f5929d8358fb72ee6bba12f78c0c9b426` |
 
 ## Revisão anterior exp.3.2
 

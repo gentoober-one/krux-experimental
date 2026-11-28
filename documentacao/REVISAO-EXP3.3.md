@@ -1,6 +1,6 @@
 # Krux Experimental 3.3 para Android
 
-**Decisão de 28 de novembro de 2026. Mantenho esta versão para testes.** As transações de ensaio passaram pela validação independente. Ainda falta verificar a nova versão no Galaxy A10s e concluir a revisão da pilha de câmera e das demais dependências nativas. A carteira pública usada nos ensaios, com fingerprint `73c5da0a` e endereço terminado em `306fyu`, é conhecida e pode ser gasta por qualquer pessoa.
+**Decisão de 28 de novembro de 2026. Mantenho esta versão para testes.** As transações de ensaio passaram pela validação independente. No Galaxy A10s, a atualização, a restauração pela câmera e a assinatura de uma PSBT de ensaio também passaram. Ainda falta concluir a revisão da pilha de câmera e das demais dependências nativas. A carteira pública usada nos ensaios, com fingerprint `73c5da0a` e endereço terminado em `306fyu`, é conhecida e pode ser gasta por qualquer pessoa.
 
 ## O que alterei
 
@@ -17,9 +17,15 @@
 | ARM64 em QEMU com Bionic do Android API 24 | Interpretador, OpenSSL e assinador extraídos do APK. Derivação, assinatura e backup com adaptadores de interface simulados | As duas assinaturas passaram no Bitcoin Core. Interface e câmera fora deste ensaio |
 | Windows, CPython 3.11 | 15 testes de carteira, 4 de QR, recuperação independente de backups de 12 e 24 palavras e conferência de alterações em backups | Passou. O teste de carteira no Windows usa o assinador Python de referência |
 | Linux | 15 testes do repositório executados e 228 testes do projeto libsecp256k1 | Passaram. Os 4 testes de QR que dependem do APK e dos fontes foram executados separadamente no Windows |
-| Galaxy A10s | Reinstalação, geração, restauração, leitura óptica e assinatura na nova versão | Pendentes |
+| Galaxy A10s, Android 11, ARM de 32 bits | Atualização sobre a exp.3, SHA-256 da cópia instalada, abertura do Kivy, restauração por SeedQR, leitura óptica da PSBT, revisão dos valores e assinatura | Passou. A geração de carteira nova e a recuperação após instalação limpa ficaram fora deste ensaio |
 
 Cada ambiente de assinatura produziu duas transações BIP84 com `SIGHASH_ALL`. Usei uma e duas entradas maduras, conferi destinatário e troco e validei a taxa de 1.000 satoshis. No Android de 32 bits o retorno utilizado pelo coordenador veio da releitura dos quadros gerados pelo aplicativo. Em cada caso, Bitcoin Core 29.2 concluiu `finalizepsbt` e aceitou a transação em `testmempoolaccept`. Rodei o nó em regtest, sem pares e sem transmissão.
+
+## Ensaio no Galaxy A10s
+
+O aparelho é um SM-A107M com Android 11, firmware `A107MUBS6CWD3` e patch de segurança de 1º de março de 2023. Instalei a exp.3.3 sobre a exp.3 sem desinstalar. As configurações foram preservadas, e o SHA-256 da cópia instalada coincidiu com o do arquivo de entrega. O registro do processo não mostrou falhas de OpenSSL ou de bibliotecas nativas. A captura de tela pelo ADB saiu vazia, como esperado com a proteção da janela.
+
+Restaurei a carteira pública de ensaio pelo SeedQR com a câmera do aparelho e obtive a fingerprint `73c5da0a`. Em seguida, li pela câmera uma PSBT de mainnet com entrada fictícia de 100.000 satoshis, destino de 60.000, troco de 39.000 e taxa de 1.000. Conferi esses valores na tela antes de assinar. Li as duas partes do QR assinado com a webcam do computador. A transação devolvida coincidiu com a original e a chave foi a de `m/84h/0h/0h/0/0`. Recalculei a mensagem BIP143 e verifiquei a assinatura ECDSA com a biblioteca `cryptography`. Como a entrada é fictícia, o Bitcoin Core não se aplica a este ensaio.
 
 ## Tempos no emulador Android 11
 
@@ -32,7 +38,7 @@ A interface do APK de distribuição chegou ao laço principal do Kivy em 19905 
 
 ## Pendências para custódia
 
-1. **Aparelho e recuperação.** O Windows reconheceu uma interface USB Samsung com código 10. O ADB encontrou apenas emuladores, e o Windows negou o reinício da interface. O modelo e o patch do aparelho conectado ficaram sem confirmação. Para a variante brasileira SM-A107M, a Samsung registra firmware com patch de março de 2023. A segurança do sistema que recebe a frase e mostra o destinatário também afeta a custódia. [Firmware do Galaxy A10s](https://doc.samsungmobile.com/SM-A107M/009387190927/por-br.html)
+1. **Aparelho e recuperação.** O A10s usado nos ensaios está no patch de março de 2023, o último que a Samsung registra para a variante SM-A107M. Faltam a geração de uma carteira nova e a recuperação de uma cópia externa após instalação limpa. A segurança do sistema que recebe a frase e mostra o destinatário também afeta a custódia. [Firmware do Galaxy A10s](https://doc.samsungmobile.com/SM-A107M/009387190927/por-br.html)
 2. **ARM64 pelo aplicativo completo.** No AVD Android 11, a tradução ARM64 parou em uma instrução válida de `_Py_HashDouble`. A imagem Android 13 disponível recusou a ABI arm64-v8a. A execução separada com QEMU e Bionic permitiu verificar o núcleo e as assinaturas. Ainda falta o teste da interface ARM64 em um aparelho.
 3. **Dependências e compatibilidade.** A distribuição herdou, entre outros componentes, Pillow 8.4.0, Kivy 2.3.0 e NumPy 1.22.3. O callback da câmera usa Pillow para converter quadros antes da leitura por ZBar. Os metadados de versão identificam o que deve ser revisto. Atribuir uma falha específica exige conferir o código e o caminho utilizado. Há 360 objetos ELF com alinhamento de segmentos inferior a 16 KiB. A compatibilidade com aparelhos que usam essas páginas está pendente. [Compatibilidade de páginas no Android](https://developer.android.com/guide/practices/page-sizes)
 4. **Modalidades.** Os resultados de assinatura se aplicam ao fluxo testado de chave única BIP84. Taproot e políticas complexas continuam bloqueados para assinatura nesta revisão. O projeto original também desaconselha usar a versão móvel para poupança ou chaves importantes. [FAQ da Krux](https://selfcustody.github.io/krux/faq/)
