@@ -25,14 +25,18 @@ MODULOS_NOVOS = {
 }
 
 
-def recompilar(arquivo, fontes):
+def recompilar(arquivo, fontes, nativas=False):
     if sys.version_info[:2] != (3, 11):
         raise ValueError("O APK requer o bytecode CPython 3.11")
     if hashlib.sha256(arquivo.read_bytes()).hexdigest() != "43f27e8cf7317de0db7ceae6e65547e9d379e83053586262a1a5b86ca760be47":
         raise ValueError("O conteúdo Python difere do APK de origem")
     with tempfile.TemporaryDirectory() as trabalho, tarfile.open(arquivo, "r:gz") as origem:
         pasta = Path(trabalho)
-        for nome in MODULOS:
+        modulos = MODULOS
+        if nativas:
+            modulos += tuple("vendor/embit/src/embit/util/" + nome for nome in
+                             ("secp256k1.py", "ctypes_secp256k1.py"))
+        for nome in modulos:
             fonte = (fontes / nome).read_bytes().replace(b"\r\n", b"\n")
             dados = origem.extractfile(nome + "c").read()
             anterior = marshal.loads(dados[16:])
@@ -47,10 +51,13 @@ def recompilar(arquivo, fontes):
                           "classificacao-troco.patch", "revisao-transacao.patch",
                           "modalidades-pendentes.patch", "qr-texto-unicode.patch", "backup-e-leitura-limitada.patch"):
             subprocess.run(["git", "apply", "--whitespace=nowarn", str(RAIZ / "alteracoes" / alteracao)], cwd=pasta, check=True)
+        if nativas:
+            subprocess.run(["git", "apply", "--whitespace=nowarn", str(RAIZ / "alteracoes/secp-nativa-android.patch")],
+                           cwd=pasta, check=True)
         for nome, fonte in MODULOS_NOVOS.items():
             (pasta / nome).write_bytes((RAIZ / "alteracoes/modulos" / fonte).read_bytes())
         substituicoes = {}
-        for nome in (*MODULOS, *MODULOS_NOVOS):
+        for nome in (*modulos, *MODULOS_NOVOS):
             codigo = compile((pasta / nome).read_bytes(), nome, "exec", optimize=2)
             substituicoes[nome + "c"] = importlib.util.MAGIC_NUMBER + bytes(12) + marshal.dumps(codigo)
         conteudo = io.BytesIO()
@@ -73,14 +80,15 @@ def recompilar(arquivo, fontes):
     arquivo.write_bytes(conteudo.getvalue())
 
 
-def proteger_arquivo(arquivo):
+def proteger_arquivo(arquivo, nativas=False):
     fontes = os.environ.get("KRUX_FONTES")
     if not fontes:
         raise ValueError("Defina KRUX_FONTES para a tag 26.06.beta1.A_02")
     interpretador = os.environ.get("KRUX_PYTHON311", sys.executable)
     ambiente = dict(os.environ, PYTHONHASHSEED="0")
-    subprocess.run([interpretador, str(Path(__file__).resolve()), str(arquivo), fontes], env=ambiente, check=True)
+    argumentos = ["--nativas"] if nativas else []
+    subprocess.run([interpretador, str(Path(__file__).resolve()), str(arquivo), fontes, *argumentos], env=ambiente, check=True)
 
 
 if __name__ == "__main__":
-    recompilar(Path(sys.argv[1]), Path(sys.argv[2]))
+    recompilar(Path(sys.argv[1]), Path(sys.argv[2]), "--nativas" in sys.argv[3:])

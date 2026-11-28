@@ -29,7 +29,8 @@ class TesteConferenciaPacote(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporaria:
             pasta = Path(temporaria)
             original, candidato = self.preparar(pasta)
-            def recompilar_simulado(arquivo, fontes):
+            def recompilar_simulado(arquivo, fontes, nativas=False):
+                self.assertFalse(nativas)
                 arquivo.write_bytes(b"reconstruido")
             with (
                 patch.object(conferencia, "RESUMO_ORIGINAL", conferencia.resumo(original)),

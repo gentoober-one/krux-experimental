@@ -20,7 +20,7 @@ def resumo(arquivo):
         return hashlib.file_digest(entrada, "sha256").hexdigest()
 
 
-def conferir(original, candidato, fontes):
+def conferir(original, candidato, fontes, nativas=False):
     if resumo(original) != RESUMO_ORIGINAL:
         raise ValueError("O APK original tem hash divergente.")
     with ZipFile(original) as origem, ZipFile(candidato) as revisao:
@@ -28,12 +28,33 @@ def conferir(original, candidato, fontes):
             raise ValueError("O APK de revisão contém entrada duplicada ou inválida.")
         bibliotecas = {n for n in origem.namelist() if n.startswith(("lib/arm64-v8a/", "lib/armeabi-v7a/"))}
         revisadas = {n for n in revisao.namelist() if n.startswith("lib/")}
-        if bibliotecas != revisadas or len(bibliotecas) != 32:
+        if nativas:
+            from reconstruir_exp33 import ANTIGAS, ARQUITETURAS, artefatos, substituir_extensoes
+            compiladas = {arq: artefatos(arq) for arq in ARQUITETURAS}
+            for nome in ("OpenSSL.txt", "libsecp256k1.txt", "CPython.txt"):
+                texto = Path(__file__).resolve().parents[1] / "licencas" / nome
+                if revisao.read("assets/licencas-nativas/" + nome) != texto.read_bytes():
+                    raise ValueError("Licença divergente: " + nome)
+            for arq in ARQUITETURAS:
+                bibliotecas -= {f"lib/{arq}/{nome}" for nome in ANTIGAS}
+                bibliotecas.add(f"lib/{arq}/libkrux_secp256k1.so")
+        if bibliotecas != revisadas or len(bibliotecas) != (30 if nativas else 32):
             raise ValueError("O conjunto de bibliotecas ARM diverge.")
         modificadas = []
         for nome in sorted(bibliotecas):
-            antes = origem.read(nome)
             depois = revisao.read(nome)
+            _, arquitetura, arquivo = nome.split("/")
+            if nativas and arquivo in ("libpython3.11.so", "libkrux_secp256k1.so"):
+                if depois != compiladas[arquitetura][arquivo]:
+                    raise ValueError("Biblioteca nativa divergente: " + nome)
+                modificadas.append(nome)
+                continue
+            antes = origem.read(nome)
+            if nativas and arquivo == "libpybundle.so":
+                if depois != substituir_extensoes(antes, compiladas[arquitetura]):
+                    raise ValueError("Extensões nativas divergentes: " + nome)
+                modificadas.append(nome)
+                continue
             if nome.endswith("/libmain.so"):
                 if antes.count(CHAMADA_AMBIENTE) != 1:
                     raise ValueError("Inicializador de origem divergente: " + nome)
@@ -45,14 +66,15 @@ def conferir(original, candidato, fontes):
         with tempfile.TemporaryDirectory(prefix="krux-conferencia-") as temporaria:
             pacote = Path(temporaria) / "private.tar"
             pacote.write_bytes(origem.read("assets/private.tar"))
-            recompilar(pacote, fontes)
+            recompilar(pacote, fontes, nativas=nativas)
             if pacote.read_bytes() != revisao.read("assets/private.tar"):
                 raise ValueError("O conteúdo Python não corresponde à reconstrução.")
     return {
         "sha256_original": resumo(original),
         "sha256_candidato": resumo(candidato),
         "bibliotecas_arm": len(bibliotecas),
-        "inicializadores_modificados": modificadas,
+        "inicializadores_modificados": [n for n in modificadas if n.endswith("/libmain.so")],
+        "arquivos_nativos_alterados": modificadas,
         "conteudo_python_reproduzido": True,
         "entradas_zip_unicas_e_crc": True,
     }
@@ -63,6 +85,7 @@ if __name__ == "__main__":
     argumentos.add_argument("original", type=Path)
     argumentos.add_argument("candidato", type=Path)
     argumentos.add_argument("--fontes", type=Path, required=True)
+    argumentos.add_argument("--nativas", action="store_true")
     opcoes = argumentos.parse_args()
-    print(json.dumps(conferir(opcoes.original, opcoes.candidato, opcoes.fontes),
+    print(json.dumps(conferir(opcoes.original, opcoes.candidato, opcoes.fontes, opcoes.nativas),
                      indent=2, ensure_ascii=False))

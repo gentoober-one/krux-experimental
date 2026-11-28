@@ -1,0 +1,16 @@
+{
+  "armeabi-v7a": {
+    "_hashlib.cpython-311.so": "009c4af762d6d81ca80ba1aeb7ef30fdc55c213e161981c1add1b2d2c17eb17b",
+    "_ssl.cpython-311.so": "60231d8029618b56c0bccea70781879c4cec7ae5461a78d71428829da8e7e2e5",
+    "libkrux_secp256k1.so": "c8f2f541d48f57beaf598fa117e75751db1c97a9244c5ed6a02ffb9d66f2c9ab",
+    "libpython3.11.so": "58c0f743df40a18434ad4602c5b9e4e6de6d827e3c22607550c88fb61deaa939",
+    "stdlib.zip": "4a8d6bf4d0d8e81b2ff562b5051299d3bfffdd75a64d3e32d90d00cab0541636"
+  },
+  "arm64-v8a": {
+    "_hashlib.cpython-311.so": "99ebeb4cee3e344506d22fa4e64270c45e6adca7a1bb80de138bb134ef4c65eb",
+    "_ssl.cpython-311.so": "d82e1ea6f55209b7016cdd932c4456c880db31b445955b4b4fe1576cc3e8a323",
+    "libkrux_secp256k1.so": "ab36ff39314271b50dc4c41a7f855642bfeca3fdbbf93b46dbe32ca2f0a1d523",
+    "libpython3.11.so": "8f94c49a90e576be2b5c206836010e94de6710dd2561876ee4039b4b41018fe8",
+    "stdlib.zip": "030cf9af3f21a8568eb94bbbaf02c893d70460e9f3cb3c286943aa058909b3a5"
+  }
+}

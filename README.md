@@ -1,6 +1,10 @@
 # Krux Experimental
 
-## Candidata local exp.3.2
+## Candidata local exp.3.3
+
+Atualizei o OpenSSL para 3.5.9 e o interpretador para CPython 3.11.18. No Android, a derivação e a assinatura ECDSA usam a libsecp256k1 0.8.0 incluída no APK. A avaliação usa carteiras fictícias e Bitcoin Core em regtest. [Resultados da exp.3.3](documentacao/REVISAO-EXP3.3.md) · [Compilação das bibliotecas](documentacao/COMPILACAO-NATIVA.md).
+
+## Revisão anterior exp.3.2
 
 A exp.3.2 está em testes com carteiras fictícias. Os novos backups usam AES-GCM com etiqueta de 128 bits e podem ser recuperados fora do aplicativo. A revisão também corrige a leitura de CompactSeedQR e a gravação dos registros no cartão SD. A avaliação para custódia real continua em aberto. [Resultados da exp.3.2](documentacao/REVISAO-EXP3.2.md) · [Backup e recuperação](documentacao/BACKUP-EXP3.2.md).
 

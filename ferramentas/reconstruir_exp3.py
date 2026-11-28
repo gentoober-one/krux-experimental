@@ -149,7 +149,7 @@ def proteger_manifesto(raiz):
     provedores[0].set(ANDROID + "authorities", PACOTE + ".androidx-startup")
 
 
-def preparar(pasta):
+def preparar(pasta, nativas=False):
     if __package__:
         from .proteger_conteudo_exp3 import proteger_arquivo
     else:
@@ -167,7 +167,7 @@ def preparar(pasta):
     proteger_atividade(classes)
     proteger_extracao(classes)
     conteudo = pasta / "assets/private.tar"
-    proteger_arquivo(conteudo)
+    proteger_arquivo(conteudo, nativas)
     with conteudo.open("rb") as entrada:
         marca = hashlib.file_digest(entrada, "sha256").hexdigest()
     arquivo = pasta / "res/values/strings.xml"

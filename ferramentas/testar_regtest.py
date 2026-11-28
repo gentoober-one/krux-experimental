@@ -43,7 +43,7 @@ def conferir_binarios(opcoes):
     return {"arquivo_core": base + arquivo.name, "somas_core": base + "SHA256SUMS", "zip_core_sha256": linha[0]}
 
 
-def testar_assinatura(rpc, quantidade):
+def testar_assinatura(rpc, quantidade, assinar_externo=None):
     from embit import bip32, ec, psbt, script, transaction
     from embit.networks import NETWORKS
     from krux.key import Key, TYPE_SINGLESIG
@@ -90,12 +90,15 @@ def testar_assinatura(rpc, quantidade):
     for indice_saida, tipo in enumerate((SPEND, CHANGE)):
         conferir(assinador._classify_output(assinador.policy, assinador.psbt.outputs[indice_saida]) == tipo,
                  "Classificação divergente de pagamento ou troco.")
-    assinador.sign()
-    conteudo_qr, formato = assinador.psbt_qr()
-    conferir(formato == 1, "Formato de saída inesperado.")
-    # A exportação compacta pode omitir UTXOs. A carteira coordenadora tem a PSBT original.
     original = base64.b64encode(pacote.serialize()).decode("ascii")
-    assinada = conteudo_qr.decode("ascii") if isinstance(conteudo_qr, bytes) else conteudo_qr
+    if assinar_externo is None:
+        assinador.sign()
+        conteudo_qr, formato = assinador.psbt_qr()
+        conferir(formato == 1, "Formato de saída inesperado.")
+        assinada = conteudo_qr.decode("ascii") if isinstance(conteudo_qr, bytes) else conteudo_qr
+        ambiente_assinatura = ec.secp256k1.ecdsa_sign.__module__
+    else:
+        assinada, ambiente_assinatura = assinar_externo(original, quantidade)
     combinada = rpc("combinepsbt", json.dumps([original, assinada]), texto=True)
     finalizada = rpc("finalizepsbt", combinada)
     conferir(finalizada.get("complete") is True, "Assinatura incompleta no Bitcoin Core.")
@@ -114,6 +117,7 @@ def testar_assinatura(rpc, quantidade):
     depois = rpc("getrawmempool")
     conferir(antes == depois == [], "Mempool do nó de ensaio alterado.")
     return {
+        "backend_assinatura": ambiente_assinatura,
         "backend_no_computador": ec.secp256k1.ecdsa_sign.__module__,
         "tipo": "BIP84, P2WPKH", "quantidade_entradas": quantidade, "quantidade_saidas": len(saidas),
         "transacoes_anteriores_completas": quantidade > 1,
@@ -126,7 +130,7 @@ def testar_assinatura(rpc, quantidade):
     }
 
 
-def executar(opcoes):
+def executar(opcoes, assinar_externo=None):
     proveniencia = conferir_binarios(opcoes)
     with socket.socket() as reserva:
         reserva.bind(("127.0.0.1", 0))
@@ -160,8 +164,8 @@ def executar(opcoes):
                 conferir(not rede["networkactive"] and rede["connections"] == 0 and rpc("getpeerinfo") == [],
                          "Nó de teste sem isolamento P2P.")
                 with carregar_nucleo(opcoes.apk, opcoes.sha256):
-                    resultado = testar_assinatura(rpc, 1)
-                    varias_entradas = testar_assinatura(rpc, 2)
+                    resultado = testar_assinatura(rpc, 1, assinar_externo)
+                    varias_entradas = testar_assinatura(rpc, 2, assinar_externo)
                 conferir(rpc("getpeerinfo") == [], "Pares externos presentes.")
             finally:
                 if processo.poll() is None:
