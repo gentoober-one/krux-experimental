@@ -14,7 +14,7 @@ def descrever(nome, dados):
     elf = ELFFile(io.BytesIO(dados))
     dinamica = elf.get_section_by_name(".dynamic")
     dependencias = sorted(t.needed for t in dinamica.iter_tags("DT_NEEDED")) if dinamica else []
-    identificacoes = sorted(setitem.decode("ascii") for setitem in set(
+    identificacoes = sorted(item_bruto.decode("ascii") for item_bruto in set(
         re.findall(rb"OpenSSL [0-9]+\.[0-9]+\.[0-9]+[a-z]*(?= )", dados)))
     return {"arquivo":nome, "sha256":hashlib.sha256(dados).hexdigest(),
             "maquina":elf.header.e_machine, "necessarias":dependencias,

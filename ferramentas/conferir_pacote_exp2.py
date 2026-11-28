@@ -34,10 +34,10 @@ def conferir_sessao(conteudo):
     relogio.monotonic.return_value = 1000
     modulo = SimpleNamespace(shutdown_time=60)
     importar = __import__
-    def importar_teste(nome, *args):
+    def importar_teste(nome, *argumentos_extras):
         if nome == "src.krux.auto_shutdown":
             return SimpleNamespace(auto_shutdown=modulo)
-        return importar(nome, *args)
+        return importar(nome, *argumentos_extras)
     import builtins
     ambiente = {"time": relogio, "platform": "android",
                 "__builtins__": {**vars(builtins), "__import__": importar_teste}}

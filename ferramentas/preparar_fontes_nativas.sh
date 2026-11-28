@@ -6,9 +6,9 @@ cd "$1"
 original=$(realpath "${2:?caminho absoluto do APK de origem}")
 echo "f662b9d3f76e30d7785d0acc0e7d7358a595504ac9f62bcab28e5cb80b98ea28  $original" | sha256sum -c -
 obter() {
-  local url=$1 arquivo=$2 resumo=$3
+  local endereco=$1 arquivo=$2 resumo=$3
   if [[ ! -f "$arquivo" ]]; then
-    curl --fail --show-error --location --retry 3 --continue-at - --output "$arquivo.parcial" "$url"
+    curl --fail --show-error --location --retry 3 --continue-at - --output "$arquivo.parcial" "$endereco"
     echo "$resumo  $arquivo.parcial" | sha256sum -c -
     mv "$arquivo.parcial" "$arquivo"
   fi
@@ -19,8 +19,8 @@ obter https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl
 unzip -qo ndk.zip
 tar xf openssl.tar.gz
 conferir_fonte() {
-  local url=$1 pasta=$2 versao=$3 revisao=$4
-  if [[ ! -d "$pasta/.git" ]]; then git clone --depth 1 --branch "$versao" "$url" "$pasta"; fi
+  local endereco=$1 pasta=$2 versao=$3 revisao=$4
+  if [[ ! -d "$pasta/.git" ]]; then git clone --depth 1 --branch "$versao" "$endereco" "$pasta"; fi
   test "$(git -C "$pasta" rev-parse HEAD)" = "$revisao"
   test -z "$(git -C "$pasta" status --porcelain)"
 }

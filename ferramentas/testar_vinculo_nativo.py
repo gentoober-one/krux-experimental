@@ -27,24 +27,24 @@ def testar(apk, resumo, biblioteca):
             from embit.util import secp256k1 as curva
             chave = (1).to_bytes(32, "big")
             publica = curva.ec_pubkey_create(chave)
-            digest = hashlib.sha256(b"Krux - vetor de regressao publico").digest()
-            assinatura = curva.ecdsa_sign(digest, chave)
-            der = curva.ecdsa_signature_serialize_der(assinatura)
+            resumo_mensagem = hashlib.sha256(b"Krux - vetor de regressao publico").digest()
+            assinatura = curva.ecdsa_sign(resumo_mensagem, chave)
+            assinatura_der = curva.ecdsa_signature_serialize_der(assinatura)
             ec.derive_private_key(1, ec.SECP256K1()).public_key().verify(
-                der, digest, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
-            assert curva.ecdsa_verify(assinatura, digest, publica)
+                assinatura_der, resumo_mensagem, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
+            assert curva.ecdsa_verify(assinatura, resumo_mensagem, publica)
             assert not curva.ecdsa_verify(assinatura, bytes(32), publica)
             assert curva.ec_privkey_add(chave, chave) == (2).to_bytes(32, "big")
             assert curva.ec_pubkey_add(publica, chave) == curva.ec_pubkey_create((2).to_bytes(32, "big"))
-            recuperavel = curva.ecdsa_sign_recoverable(digest, chave)
+            recuperavel = curva.ecdsa_sign_recoverable(resumo_mensagem, chave)
             compacta, indice = curva.ecdsa_recoverable_signature_serialize_compact(recuperavel)
-            assert curva.ecdsa_recover(curva.ecdsa_recoverable_signature_parse_compact(compacta, indice), digest) == publica
-            schnorr = curva.schnorrsig_sign(digest, chave)
-            assert curva.schnorrsig_verify(schnorr, digest, curva.xonly_pubkey_from_pubkey(publica)[0])
+            assert curva.ecdsa_recover(curva.ecdsa_recoverable_signature_parse_compact(compacta, indice), resumo_mensagem) == publica
+            assinatura_schnorr = curva.schnorrsig_sign(resumo_mensagem, chave)
+            assert curva.schnorrsig_verify(assinatura_schnorr, resumo_mensagem, curva.xonly_pubkey_from_pubkey(publica)[0])
             assert curva.ecdh(publica, chave, lambda x, y, dados: bytes(32)) == bytes(32)
             for dados in (b"", b"x"):
                 try:
-                    curva.ecdsa_sign(digest, chave, extra_data=dados)
+                    curva.ecdsa_sign(resumo_mensagem, chave, extra_data=dados)
                 except ValueError:
                     continue
                 raise AssertionError("Comprimento de entropia adicional inválido aceito")

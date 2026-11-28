@@ -59,7 +59,7 @@ def ensaiar(apk, hash_esperado):
     paginas = types.ModuleType("krux.pages")
     paginas.__path__ = []
     class PaginaDeTeste:
-        def __init__(self, contexto, *args):
+        def __init__(self, contexto, *argumentos):
             self.ctx = contexto
     paginas.Page = PaginaDeTeste
     for nome in ("Menu", "MENU_CONTINUE", "ESC_KEY", "LETTERS", "UPPERCASE_LETTERS", "NUM_SPECIAL_1", "NUM_SPECIAL_2", "DIGITS"):
@@ -95,22 +95,22 @@ def ensaiar(apk, hash_esperado):
         armazenamento = carteira.encryption.MnemonicStorage()
         senha = "vetor público sintético"
         rotulo = "recuperação"
-        ctx = Mock()
+        contexto = Mock()
         # As entradas físicas da interface são simuladas; cifras, codificação e caminhos do APK são reais.
-        with patch.object(interface.KEFEnvelope,"__init__",lambda self,ctx: setattr(self,"ctx",ctx)), \
-             patch.object(interface.KEFEnvelope,"input_label_ui",lambda self,*args: setattr(self,"label",rotulo)), \
+        with patch.object(interface.KEFEnvelope,"__init__",lambda self,contexto: setattr(self,"ctx",contexto)), \
+             patch.object(interface.KEFEnvelope,"input_label_ui",lambda self,*argumentos: setattr(self,"label",rotulo)), \
              patch.object(interface.EncryptionKey,"encryption_key",return_value=senha):
             tela = interface.EncryptMnemonic.__new__(interface.EncryptMnemonic)
-            tela.ctx = ctx
+            tela.ctx = contexto
             for entropia in (bytes(16), bytes(range(32))):
                 frase = bip.to_mnemonic(entropia)
-                ctx.wallet.key.mnemonic = frase
+                contexto.wallet.key.mnemonic = frase
                 dados, identificador = tela._encrypt_mnemonic_with_label()
                 exigir(identificador == rotulo, "Rótulo incorreto")
                 armazenamento.stored.get.return_value = {"b64_kef": base64.b64encode(dados).decode()}
                 exigir(armazenamento.decrypt(senha,rotulo) == frase,"Recuperação no armazenamento")
                 texto = "KRX1:" + carteira.baseconv.base_encode(dados,43)
-                exigir(interface.decrypt_kef(ctx,texto) == entropia,"Recuperação pelo texto do QR")
+                exigir(interface.decrypt_kef(contexto,texto) == entropia,"Recuperação pelo texto do QR")
                 exigir(recuperar(ler_qr(texto),senha.encode(),rotulo) == entropia,"Recuperação independente")
                 exigir(dados != carteira.backup_mnemonico.cifrar(senha,rotulo,entropia),"Sal ou nonce reutilizados")
                 exigir_recusa(recuperar,dados,b"senha incorreta")
@@ -120,7 +120,7 @@ def ensaiar(apk, hash_esperado):
                     modificado[posicao] ^= 1
                     exigir_recusa(carteira.backup_mnemonico.abrir,senha,bytes(modificado))
                     exigir_recusa(recuperar,bytes(modificado),senha.encode())
-                exigir_recusa(interface.decrypt_kef,ctx,"KRX1:INVALIDO!")
+                exigir_recusa(interface.decrypt_kef,contexto,"KRX1:INVALIDO!")
                 exigir_recusa(carteira.backup_mnemonico.abrir,senha,dados[:-1])
 
             with patch.object(interface.EncryptionKey,"encryption_key",side_effect=[senha,"outra"]):
@@ -134,7 +134,7 @@ def ensaiar(apk, hash_esperado):
             armazenamento.stored.get.return_value = registro
             frase = armazenamento.decrypt(senha,rotulo)
             exigir(frase == bip.to_mnemonic(entropia),"Leitura KEF legado")
-            ctx.wallet.key.mnemonic = frase
+            contexto.wallet.key.mnemonic = frase
             novo,_ = tela._encrypt_mnemonic_with_label()
             exigir(recuperar(novo,senha.encode(),rotulo) == entropia,"Migração do KEF legado")
             exigir(registro["b64_kef"] == base64.b64encode(envelope).decode(),"Backup anterior alterado")
@@ -174,7 +174,7 @@ def ensaiar(apk, hash_esperado):
         leitor = Mock()
         leitor._load_key_from_words.side_effect = lambda palavras: " ".join(palavras)
         camera = Mock()
-        sys.modules["krux.pages.qr_capture"] = valores(QRCodeCapture=lambda ctx: camera)
+        sys.modules["krux.pages.qr_capture"] = valores(QRCodeCapture=lambda contexto: camera)
         sys.modules["krux.pages.encryption_ui"] = interface
         for tamanho in (16,32):
             entropia = ("é" + "a" * (tamanho-2)).encode("utf-8")

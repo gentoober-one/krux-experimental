@@ -63,10 +63,10 @@ try:
         raise RuntimeError("Integridade não conferida")
     from hashlib import sha256
     chave = ec.PrivateKey((1).to_bytes(32,"big"))
-    digest = sha256(b"Krux Android - vetor publico sem transacao").digest()
-    assinatura = chave.sign(digest).serialize()
+    resumo_mensagem = sha256(b"Krux Android - vetor publico sem transacao").digest()
+    assinatura = chave.sign(resumo_mensagem).serialize()
     resultado = {"backend": ec.secp256k1.ecdsa_sign.__module__,
-                 "backup": dados.hex(), "der": assinatura.hex(), "ciclo_backup_ms": duracao}
+                 "backup": dados.hex(), "assinatura_der": assinatura.hex(), "ciclo_backup_ms": duracao}
     import ssl, _hashlib, hashlib, base64
     import mocks.load_mocks
     from krux.key import Key, TYPE_SINGLESIG

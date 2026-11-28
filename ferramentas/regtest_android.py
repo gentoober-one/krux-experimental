@@ -132,9 +132,9 @@ def ensaiar(opcoes, transacao, quantidade):
         raise ValueError("ABI efetiva divergente")
     if recuperar(bytes.fromhex(dados.pop("backup")), b"Vetor de ensaio KRX1", "ensaio") != bytes(range(16)):
         raise ValueError("A recuperação independente do backup divergiu")
-    digest = hashlib.sha256(b"Krux Android - vetor publico sem transacao").digest()
+    resumo_mensagem = hashlib.sha256(b"Krux Android - vetor publico sem transacao").digest()
     publica = ec.derive_private_key(1, ec.SECP256K1()).public_key()
-    publica.verify(bytes.fromhex(dados.pop("der")), digest, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
+    publica.verify(bytes.fromhex(dados.pop("assinatura_der")), resumo_mensagem, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
     assinada = dados.pop("psbt")
     cpu = comando(*adb, "shell", "getprop", "ro.product.cpu.abi")
     dados.update(ambiente=f"AVD Android API {api}, sistema {cpu}, processo {opcoes.abi}", backup_independente=True,

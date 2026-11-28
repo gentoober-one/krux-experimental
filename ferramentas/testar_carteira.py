@@ -165,8 +165,8 @@ def testar(referencia):
             for indice, entrada in enumerate(assinador.psbt.inputs):
                 assinatura = entrada.partial_sigs[chave]
                 self.assertEqual(assinatura[-1], 1)
-                digest = pacote.tx.sighash_segwit(indice, script.p2pkh(chave), 50_000, sighash=1)
-                self.assertTrue(chave.verify(ec.Signature.parse(assinatura[:-1]), digest))
+                resumo_mensagem = pacote.tx.sighash_segwit(indice, script.p2pkh(chave), 50_000, sighash=1)
+                self.assertTrue(chave.verify(ec.Signature.parse(assinatura[:-1]), resumo_mensagem))
 
         @unittest.skipIf(referencia, "Regra exclusiva da candidata")
         def test_varias_entradas_exigem_todas_as_anteriores(self):

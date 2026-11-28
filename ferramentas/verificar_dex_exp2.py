@@ -76,7 +76,7 @@ def verificar(original, candidato):
                 or saltos[identidade].get(indice + 2) != falha + 1
                 or saltos[identidade].get(aviso + 1) != falha - 2
                 or "Log;->v(" not in operacoes[falha - 3][1]
-                or not any("FileOutputStream;->write(" in args for _, args in operacoes[falha + 1:])):
+                or not any("FileOutputStream;->write(" in operandos_texto for _, operandos_texto in operacoes[falha + 1:])):
             raise ValueError(f"Tratamento da falha de extração divergente em {nome}")
     print(f"{len(depois)} métodos conferidos. {len(mudaram)} com instruções diferentes.")
 
