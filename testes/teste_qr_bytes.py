@@ -12,6 +12,18 @@ from types import SimpleNamespace
 
 class TesteLeituraQR(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("KRUX_FONTES_TESTE"), "Defina KRUX_FONTES_TESTE para os fontes modificados")
+    def test_texto_unicode_e_bytes_no_android(self):
+        origem = Path(os.environ["KRUX_FONTES_TESTE"]) / "src/krux/pages/qr_capture.py"
+        arvore = ast.parse(origem.read_text(encoding="utf-8"))
+        funcao = next(no for no in arvore.body if isinstance(no, ast.FunctionDef) and no.name == "qr_str_to_bytes")
+        ambiente = {"board": SimpleNamespace(config={"type": "android"})}
+        exec(compile(ast.Module(body=[funcao], type_ignores=[]), str(origem), "exec"), ambiente)
+        converter = ambiente["qr_str_to_bytes"]
+        for entrada in ("café", "漢字", "teste", "", b"\xff\x00", b"\xc3\xa9"):
+            with self.subTest(entrada=entrada):
+                self.assertEqual(converter(entrada), entrada)
+
+    @unittest.skipUnless(os.environ.get("KRUX_FONTES_TESTE"), "Defina KRUX_FONTES_TESTE para os fontes modificados")
     def test_preserva_bytes_e_recusa_multiplos(self):
         origem = Path(os.environ["KRUX_FONTES_TESTE"]) / "mocks/qrreader.py"
         arvore = ast.parse(origem.read_text(encoding="utf-8"))
@@ -52,6 +64,18 @@ class TesteLeituraQR(unittest.TestCase):
         leitor = SimpleNamespace(make_thread_safe=lambda codigos, pixels: encontrados.append(codigos))
         types.FunctionType(metodo, ambiente)(leitor, b"", (1, 1), None, None, None)
         self.assertEqual(encontrados, [[b"\xff\x00"]])
+
+    @unittest.skipUnless(os.environ.get("KRUX_APK_TESTE"), "Defina KRUX_APK_TESTE para o APK de ensaio")
+    def test_bytecode_do_apk_preserva_texto_unicode(self):
+        with zipfile.ZipFile(os.environ["KRUX_APK_TESTE"]) as apk:
+            with tarfile.open(fileobj=io.BytesIO(apk.read("assets/private.tar")), mode="r:*") as pacote:
+                codigo = marshal.loads(pacote.extractfile("src/krux/pages/qr_capture.pyc").read()[16:])
+        funcao = next(item for item in codigo.co_consts if isinstance(item, types.CodeType) and item.co_name == "qr_str_to_bytes")
+        ambiente = {"board": SimpleNamespace(config={"type": "android"})}
+        converter = types.FunctionType(funcao, ambiente)
+        for entrada in ("café", "漢字", "teste", "", b"\xff\x00"):
+            with self.subTest(entrada=entrada):
+                self.assertEqual(converter(entrada), entrada)
 
 
 if __name__ == "__main__":

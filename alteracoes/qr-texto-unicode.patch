@@ -1,0 +1,13 @@
+--- a/src/krux/pages/qr_capture.py
++++ b/src/krux/pages/qr_capture.py
+@@ -252,6 +252,10 @@
+                     qr_result = as_bytes
+     """
+ 
++    # O leitor Android já distingue texto UTF-8 de bytes binários.
++    if board.config["type"] == "android":
++        return qr_result
++
+     # TODO: get this working for partially encoded "big5" strings on simulator
+     # TODO: remove notes above in func-doc
+     # TODO: remove all print statements

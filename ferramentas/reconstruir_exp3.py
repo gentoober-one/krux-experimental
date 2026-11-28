@@ -176,10 +176,10 @@ def preparar(pasta):
     arquivo.write_text(texto, encoding="utf-8")
 
     arquivo = pasta / "apktool.yml"
-    texto = trocar_unico(arquivo.read_text(encoding="utf-8"), "versionCode: 1024260600", "versionCode: 1024260603")
-    texto = trocar_unico(texto, "versionName: 26.06.0\n", "versionName: 26.06.0-exp.3\n")
+    texto = trocar_unico(arquivo.read_text(encoding="utf-8"), "versionCode: 1024260600", "versionCode: 1024260605")
+    texto = trocar_unico(texto, "versionName: 26.06.0\n", "versionName: 26.06.0-exp.3.2\n")
     arquivo.write_text(texto, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    principal(preparar, extrair_codigo=True)
+    principal(preparar, extrair_codigo=True, normalizar=True)

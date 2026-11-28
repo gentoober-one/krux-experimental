@@ -1,0 +1,366 @@
+--- a/src/krux/pages/encryption_ui.py
++++ b/src/krux/pages/encryption_ui.py
+@@ -26,7 +26,7 @@
+ from ..display import DEFAULT_PADDING, FONT_HEIGHT, BOTTOM_PROMPT_LINE
+ from ..krux_settings import t, Settings
+ from ..encryption import QR_CODE_ITER_MULTIPLE
+-from krux import kef
++from krux import kef, backup_mnemonico
+ from ..themes import theme
+ from . import (
+     Page,
+@@ -60,6 +60,18 @@
+     # `KeyError("Failed to decrypt")` raised by `KEFEnvelope.unseal_ui()`
+     # will bubble up to caller.
+     err = "Not decrypted"  # intentionally vague
++
++    if isinstance(data, str) and data.startswith("KRX1:"):
++        try:
++            if len(data) > 640:
++                raise ValueError
++            dados = base_decode(data[5:], 43)
++            backup_mnemonico.examinar(dados)
++        except (ValueError, IndexError, TypeError) as erro:
++            raise KeyError("Backup inválido") from erro
++        return abrir_backup_mnemonico(ctx, dados)
++    if isinstance(data, bytes) and len(data) not in (16, 32) and data.startswith(backup_mnemonico.MARCA):
++        return abrir_backup_mnemonico(ctx, data)
+ 
+     # if data is str, assume encoded, look for kef envelope
+     kef_envelope = None
+@@ -114,6 +126,17 @@
+         kef_envelope = KEFEnvelope(ctx)
+         if not kef_envelope.parse(data):
+             return data
++
++
++def abrir_backup_mnemonico(ctx, dados):
++    try:
++        backup_mnemonico.examinar(dados)
++        senha = EncryptionKey(ctx).encryption_key(creating=False)
++        if senha in (None, "", b"", ESC_KEY, MENU_CONTINUE):
++            raise ValueError
++        return backup_mnemonico.abrir(senha, dados)
++    except (ValueError, TypeError) as erro:
++        raise KeyError("Falha ao abrir o backup") from erro
+ 
+ 
+ def prompt_for_text_update(
+@@ -581,17 +604,25 @@
+         default_label = self.ctx.wallet.key.fingerprint_hex_str()
+         kef_envelope.label = default_label
+         mnemonic_bytes = bip39.mnemonic_to_bytes(self.ctx.wallet.key.mnemonic)
+-        encrypted_data = kef_envelope.seal_ui(
+-            mnemonic_bytes,
+-            overrides=[OVERRIDE_LABEL],
+-            dflt_label_prompt=t("Use fingerprint as ID?"),
+-            dflt_label_affirm=True,
+-        )
+-        if encrypted_data is None:
++        kef_envelope.input_label_ui(default_label, t("Use fingerprint as ID?"))
++        rotulo = kef_envelope.label
++        if not isinstance(rotulo, str) or not rotulo or len(rotulo.encode()) > 252:
++            self.flash_error("Rótulo inválido")
+             return None, None
+-
+-        mnemonic_id = kef_envelope.label
+-        return encrypted_data, mnemonic_id
++        entrada = EncryptionKey(self.ctx)
++        senha = entrada.encryption_key(creating=True)
++        if senha in (None, "", b"", ESC_KEY, MENU_CONTINUE):
++            return None, None
++        self.ctx.display.clear()
++        self.ctx.display.draw_centered_text("Confirme a senha do backup")
++        self.ctx.input.wait_for_button()
++        confirmacao = entrada.encryption_key(creating=False)
++        if senha != confirmacao:
++            self.flash_error("As senhas diferem")
++            return None, None
++        self.ctx.display.clear()
++        self.ctx.display.draw_centered_text(t("Processing…"))
++        return backup_mnemonico.cifrar(senha, rotulo, mnemonic_bytes), rotulo
+ 
+     def encrypt_menu(self):
+         """Menu with mnemonic encryption output options"""
+@@ -654,7 +685,7 @@
+         from ..baseconv import base_encode
+ 
+         # All currently offered versions should encode to base43
+-        qr_data = base_encode(encrypted_data, 43)
++        qr_data = "KRX1:" + base_encode(encrypted_data, 43)
+         seed_qr_view = SeedQRView(self.ctx, data=qr_data, title=mnemonic_id)
+         seed_qr_view.display_qr(allow_export=True)
+ 
+@@ -673,8 +704,18 @@
+ 
+         mnemonic_ids_menu = []
+         mnemonic_storage = MnemonicStorage()
+-        mnemonics = mnemonic_storage.list_mnemonics()
+-        sd_mnemonics = mnemonic_storage.list_mnemonics(sd_card=True)
++        try:
++            mnemonics = mnemonic_storage.list_mnemonics()
++        except (OSError, ValueError):
++            self.flash_error("Falha ao ler os registros internos")
++            mnemonics = []
++        try:
++            sd_mnemonics = mnemonic_storage.list_mnemonics(sd_card=True)
++        except PermissionError:
++            sd_mnemonics = []
++        except (OSError, ValueError):
++            self.flash_error("Falha ao ler os registros do cartão SD")
++            sd_mnemonics = []
+         del mnemonic_storage
+ 
+         for mnemonic_id in sorted(mnemonics):
+--- a/src/krux/encryption.py
++++ b/src/krux/encryption.py
+@@ -21,9 +21,8 @@
+ # THE SOFTWARE.
+ 
+ from .armazenamento_atomico import ArmazemAtomico
+-import ujson as json
+ import hashlib
+-from krux import kef
++from krux import kef, backup_mnemonico
+ from .baseconv import base_encode, base_decode
+ from .sd_card import SDHandler
+ from embit import bip39
+@@ -42,7 +41,7 @@
+     def __init__(self) -> None:
+         # Custom for Android
+         self.stored = ArmazemAtomico(STORE_FILE_PATH)
+-        self.stored_sd = {}
++        self.stored_sd = ArmazemAtomico(SDHandler.PATH_STR % MNEMONICS_FILE)
+ 
+     def _deprecated_decrypt(self, key, salt, iterations, mode, payload):
+         """in-the-wild, some `seeds.json` may have encrypted mnemonic words"""
+@@ -89,6 +88,9 @@
+ 
+         if stored_value.get("b64_kef"):
+             envelope = base_decode(stored_value["b64_kef"], 64)
++            if envelope.startswith(backup_mnemonico.MARCA):
++                entropia = backup_mnemonico.abrir(key, envelope, mnemonic_id)
++                return bip39.mnemonic_from_bytes(entropia)
+             id_, version, iterations, data = kef.unwrap(envelope)
+             decryptor = kef.Cipher(key, id_, iterations)
+             decrypted = decryptor.decrypt(data, version)
+@@ -105,50 +107,17 @@
+     def store_encrypted_kef(self, mnemonic_id, kef_envelope, sd_card=False):
+         """Saves a KEF envelope directly to storage, returns True if successful"""
+         b64_kef = base_encode(kef_envelope, 64)
+-        mnemonics = {}
+-        if sd_card:
+-            # load current MNEMONICS_FILE
+-            try:
+-                with SDHandler() as sd:
+-                    contents = sd.read(MNEMONICS_FILE)
+-                    orig_len = len(contents)
+-                    mnemonics = json.loads(contents)
+-            except:
+-                orig_len = 0
+-
+-            # save the new MNEMONICS_FILE
+-            try:
+-                with SDHandler() as sd:
+-                    mnemonics[mnemonic_id] = {"b64_kef": b64_kef}
+-                    contents = json.dumps(mnemonics)
+-                    # pad contents to orig_len to avoid abandoned bytes on sdcard
+-                    if len(contents) < orig_len:
+-                        contents += " " * (orig_len - len(contents))
+-                    sd.write(MNEMONICS_FILE, contents)
+-            except:
+-                return False
+-        else:
+-            #Custom for Android
+-            try:
+-                self.stored.criar(mnemonic_id, b64_kef = b64_kef)
+-            except:
+-                return False
+-            return True
++        origem = self.stored_sd if sd_card else self.stored
++        try:
++            origem.criar(mnemonic_id, b64_kef=b64_kef)
++        except (OSError, KeyError, ValueError):
++            return False
++        return True
+ 
+     def del_mnemonic(self, mnemonic_id, sd_card=False):
+         """Remove an entry from encrypted mnemonics file"""
+-        if sd_card:
+-            self.stored_sd.pop(mnemonic_id)
+-            with SDHandler() as sd:
+-                orig_len = len(sd.read(MNEMONICS_FILE))
+-                contents = json.dumps(self.stored_sd)
+-                # pad contents to orig_len to avoid abandoned bytes on sdcard
+-                if len(contents) < orig_len:
+-                    contents += " " * (orig_len - len(contents))
+-                sd.write(MNEMONICS_FILE, contents)
+-        else:
+-            # Custom for Android
+-            try:
+-                self.stored.delete(mnemonic_id)
+-            except (OSError, KeyError, ValueError) as erro:
+-                raise ValueError("Falha ao excluir o registro") from erro
++        origem = self.stored_sd if sd_card else self.stored
++        try:
++            origem.delete(mnemonic_id)
++        except (OSError, KeyError, ValueError) as erro:
++            raise ValueError("Falha ao excluir o registro") from erro
+--- a/mocks/deflate.py
++++ b/mocks/deflate.py
+@@ -9,7 +9,12 @@
+         self.data = stream.read()
+ 
+     def read(self):
+-        return zlib.decompress(self.data, wbits=-10)
++        limite = 4 * 1024 * 1024
++        fluxo = zlib.decompressobj(wbits=-10)
++        dados = fluxo.decompress(self.data, limite + 1)
++        if len(dados) > limite or not fluxo.eof or fluxo.unused_data:
++            raise ValueError("Fluxo comprimido inválido ou muito grande")
++        return dados
+     
+     def write(self, input_data):
+         compressor = zlib.compressobj(wbits=-10)
+--- a/src/krux/pages/mnemonic_loader.py
++++ b/src/krux/pages/mnemonic_loader.py
+@@ -368,18 +368,8 @@
+                 pass
+ 
+             if not words:
+-                data_bytes = ""
+-                try:
+-                    data_bytes = (
+-                        data.encode("latin-1") if isinstance(data, str) else data
+-                    )
+-                except:
+-                    try:
+-                        data_bytes = (
+-                            data.encode("shift-jis") if isinstance(data, str) else data
+-                        )
+-                    except:
+-                        pass
++                # O leitor Android converteu para texto somente se os bytes eram UTF-8.
++                data_bytes = data.encode("utf-8") if isinstance(data, str) else data
+ 
+                 # CompactSeedQR format
+                 if len(data_bytes) in (16, 32):
+@@ -387,11 +377,10 @@
+ 
+                     words = mnemonic_from_bytes(data_bytes).split()
+                 # SeedQR format
+-                elif len(data_bytes) in (48, 96):
+-                    words = [
+-                        WORDLIST[int(data_bytes[i : i + 4])]
+-                        for i in range(0, len(data_bytes), 4)
+-                    ]
++                elif len(data_bytes) in (48, 96) and data_bytes.isdigit():
++                    indices = [int(data_bytes[i:i + 4]) for i in range(0, len(data_bytes), 4)]
++                    if all(indice < len(WORDLIST) for indice in indices):
++                        words = [WORDLIST[indice] for indice in indices]
+ 
+         if not words or (len(words) != 12 and len(words) != 24):
+             self.flash_error(t("Invalid mnemonic length"))
+--- a/src/krux/bbqr.py
++++ b/src/krux/bbqr.py
+@@ -75,7 +75,7 @@
+ 
+     if part_total < 1:
+         raise ValueError("Invalid part total")
+-    if part_index >= part_total:
++    if not 0 <= part_index < part_total:
+         raise ValueError("Invalid part index")
+ 
+     return data[8:], part_index, part_total
+--- a/src/krux/qr.py
++++ b/src/krux/qr.py
+@@ -131,6 +131,7 @@
+ 
+     def __init__(self):
+         self.parts = {}
++        self.tamanho_partes = 0
+         self.total = -1
+         self.format = None
+         self.decoder = None
+@@ -163,18 +164,41 @@
+             return self.decoder.expected_part_count * 2
+         return self.total
+ 
++    def _guardar_parte(self, parte, indice, total):
++        if self.total not in (-1, total):
++            raise ValueError("Total de partes divergente")
++        if indice in self.parts:
++            if self.parts[indice] != parte:
++                raise ValueError("Conteúdo divergente para a mesma parte")
++            return
++        tamanho = self.tamanho_partes + len(parte)
++        if tamanho > 4 * 1024 * 1024:
++            raise ValueError("Dados do QR excedem o limite")
++        self.parts[indice] = parte
++        self.total = total
++        self.tamanho_partes = tamanho
++
+     def parse(self, data):
+         """Parses the QR data, extracting part information"""
++        if len(data) > 4096:
++            raise ValueError("Quadro QR excede o limite")
++        formato, bbqr = detect_format(data)
+         if self.format is None:
+-            self.format, self.bbqr = detect_format(data)
++            self.format, self.bbqr = formato, bbqr
++        elif formato != self.format:
++            raise ValueError("Sequência de QR incompatível")
++        if formato == FORMAT_BBQR:
++            if (self.bbqr.encoding, self.bbqr.file_type) != (bbqr.encoding, bbqr.file_type):
++                raise ValueError("Tipo ou codificação BBQr divergente")
++            if isinstance(data, bytes):
++                data = data.decode("ascii")
+ 
+         if self.format == FORMAT_NONE:
+             self.parts[1] = data
+             self.total = 1
+         elif self.format == FORMAT_PMOFN:
+             part, index, total = parse_pmofn_qr_part(data)
+-            self.parts[index] = part
+-            self.total = total
++            self._guardar_parte(part, index, total)
+             return index - 1
+         elif self.format == FORMAT_UR:
+             if not self.decoder:
+@@ -187,8 +211,7 @@
+             from .bbqr import parse_bbqr
+ 
+             part, index, total = parse_bbqr(data)
+-            self.parts[index] = part
+-            self.total = total
++            self._guardar_parte(part, index, total)
+             return index
+         return None
+ 
+--- a/src/krux/pages/qr_capture.py
++++ b/src/krux/pages/qr_capture.py
+@@ -191,7 +191,11 @@
+             res = img.find_qrcodes()
+             if res:
+                 data = res[0].payload()
+-                new_part = parser.parse(data)
++                try:
++                    new_part = parser.parse(data)
++                except (ValueError, IndexError, TypeError):
++                    self.flash_error("Sequência de QR inválida")
++                    break
+ 
+                 if (
+                     parser.format == FORMAT_UR
+@@ -209,7 +213,10 @@
+         # self.ctx.display.to_portrait()  # Android custom
+ 
+         if parser.is_complete():
+-            return qr_str_to_bytes(parser.result()), parser.format
++            try:
++                return qr_str_to_bytes(parser.result()), parser.format
++            except (ValueError, IndexError, TypeError):
++                self.flash_error("Conteúdo de QR inválido")
+         return None, None
+ 
+ 

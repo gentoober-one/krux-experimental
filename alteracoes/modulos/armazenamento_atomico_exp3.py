@@ -6,6 +6,18 @@ import tempfile
 from contextlib import contextmanager
 
 
+LIMITE_ARQUIVO = 8 * 1024 * 1024
+
+
+def _objeto_sem_duplicatas(pares):
+    objeto = {}
+    for chave, valor in pares:
+        if chave in objeto:
+            raise ValueError("Chave duplicada no armazenamento")
+        objeto[chave] = valor
+    return objeto
+
+
 class ArmazemAtomico:
     def __init__(self, caminho):
         self.caminho = os.path.abspath(caminho)
@@ -13,11 +25,14 @@ class ArmazemAtomico:
 
     def _ler(self):
         try:
-            entrada = open(self.caminho, encoding="utf-8")
+            entrada = open(self.caminho, "rb")
         except FileNotFoundError:
             return {}
         with entrada:
-            dados = json.load(entrada)
+            conteudo = entrada.read(LIMITE_ARQUIVO + 1)
+        if len(conteudo) > LIMITE_ARQUIVO:
+            raise ValueError("Arquivo de armazenamento excede o limite")
+        dados = json.loads(conteudo.decode("utf-8"), object_pairs_hook=_objeto_sem_duplicatas)
         if not isinstance(dados, dict):
             raise ValueError("Formato de armazenamento inválido")
         return dados
@@ -41,6 +56,8 @@ class ArmazemAtomico:
                 try:
                     json.dump(dados, saida, ensure_ascii=True, separators=(",", ":"))
                     saida.flush()
+                    if os.fstat(saida.fileno()).st_size > LIMITE_ARQUIVO:
+                        raise ValueError("Arquivo de armazenamento excede o limite")
                     os.fsync(saida.fileno())
                 except BaseException:
                     os.unlink(temporario)

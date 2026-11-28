@@ -1,6 +1,10 @@
 # Krux Experimental
 
-## Candidata local exp.2
+## Candidata local exp.3.2
+
+A exp.3.2 está em testes com carteiras fictícias. Os novos backups usam AES-GCM com etiqueta de 128 bits e podem ser recuperados fora do aplicativo. A revisão também corrige a leitura de CompactSeedQR e a gravação dos registros no cartão SD. A avaliação para custódia real continua em aberto. [Resultados da exp.3.2](documentacao/REVISAO-EXP3.2.md) · [Backup e recuperação](documentacao/BACKUP-EXP3.2.md).
+
+## Revisão anterior exp.2
 
 Nesta revisão alterei a geração de entropia, a conferência de entradas e taxas antes da assinatura, a gravação dos envelopes cifrados e a proteção da interface Android. A candidata usa um identificador separado. Seu uso indicado continua sendo o teste com carteiras fictícias. [Resultados e limitações](documentacao/REVISAO-EXP2.md) · [Reconstrução da exp.2](documentacao/REPRODUCAO-EXP2.md).
 

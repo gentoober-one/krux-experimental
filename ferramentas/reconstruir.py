@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from xml.etree import ElementTree as xml
+from zipfile import ZipFile, ZipInfo
 
 RAIZ = Path(__file__).resolve().parents[1]
 ORIGINAL = "f662b9d3f76e30d7785d0acc0e7d7358a595504ac9f62bcab28e5cb80b98ea28"
@@ -36,7 +37,22 @@ def aplicar_alteracoes(pasta):
     shutil.copyfile(RAIZ / "alteracoes" / destino.name, destino)
 
 
-def principal(preparar=aplicar_alteracoes, extrair_codigo=False):
+def normalizar_zip(origem, destino):
+    """Usa ordem e metadados fixos antes do alinhamento e da assinatura."""
+    with ZipFile(origem) as entrada, ZipFile(destino, "x") as saida:
+        if len(entrada.namelist()) != len(set(entrada.namelist())):
+            raise ValueError("Entrada repetida no APK")
+        for nome in sorted(entrada.namelist()):
+            original = entrada.getinfo(nome)
+            item = ZipInfo(nome, (1980, 1, 1, 0, 0, 0))
+            item.create_system = 3
+            item.external_attr = (0o40755 if original.is_dir() else 0o100644) << 16
+            item.compress_type = original.compress_type
+            with entrada.open(original) as dados, saida.open(item, "w") as arquivo:
+                shutil.copyfileobj(dados, arquivo)
+
+
+def principal(preparar=aplicar_alteracoes, extrair_codigo=False, normalizar=False):
     argumentos = argparse.ArgumentParser(description=__doc__)
     for nome in ("original", "apktool", "zipalign", "saida"):
         argumentos.add_argument("--" + nome, type=Path, required=True)
@@ -56,6 +72,10 @@ def principal(preparar=aplicar_alteracoes, extrair_codigo=False):
         pacote = pasta / "reconstruido.apk"
         subprocess.run(comando + ["b", *estrutura, "-o", str(pacote), str(decodificado)], check=True)
         alinhado = pasta / "alinhado.apk"
+        if normalizar:
+            normalizado = pasta / "normalizado.apk"
+            normalizar_zip(pacote, normalizado)
+            pacote = normalizado
         subprocess.run([str(opcoes.zipalign.resolve()), "-P", "16", "4", str(pacote), str(alinhado)], check=True)
         with alinhado.open("rb") as entrada, opcoes.saida.open("xb") as saida:
             shutil.copyfileobj(entrada, saida)

@@ -17,8 +17,12 @@ MODULOS = ("main.py", "mocks/sensor.py", "src/krux/key.py", "src/krux/pages/capt
            "src/krux/pages/login.py", "src/krux/pages/mnemonic_loader.py", "src/krux/encryption.py",
            "src/krux/psbt.py", "src/krux/pages/datum_tool.py", "src/krux/pages/qr_view.py",
            "src/krux/pages/home_pages/bip85.py", "src/krux/pages/home_pages/addresses.py",
-           "mocks/qrreader.py", "src/krux/pages/wallet_settings.py")
-ARQUIVO_NOVO = "src/krux/armazenamento_atomico.py"
+           "mocks/qrreader.py", "src/krux/pages/wallet_settings.py", "src/krux/pages/qr_capture.py",
+           "src/krux/pages/encryption_ui.py", "src/krux/qr.py", "src/krux/bbqr.py", "mocks/deflate.py")
+MODULOS_NOVOS = {
+    "src/krux/armazenamento_atomico.py": "armazenamento_atomico_exp3.py",
+    "src/krux/backup_mnemonico.py": "backup_mnemonico.py",
+}
 
 
 def recompilar(arquivo, fontes):
@@ -41,11 +45,12 @@ def recompilar(arquivo, fontes):
                           "transacao-android.patch", "privacidade-e-scripts.patch", "datum-sem-copia.patch",
                           "qr-binario.patch", "derivacao-bip39.patch", "alerta-de-taxa.patch",
                           "classificacao-troco.patch", "revisao-transacao.patch",
-                          "modalidades-pendentes.patch"):
+                          "modalidades-pendentes.patch", "qr-texto-unicode.patch", "backup-e-leitura-limitada.patch"):
             subprocess.run(["git", "apply", "--whitespace=nowarn", str(RAIZ / "alteracoes" / alteracao)], cwd=pasta, check=True)
-        (pasta / ARQUIVO_NOVO).write_bytes((RAIZ / "alteracoes/modulos/armazenamento_atomico_exp3.py").read_bytes())
+        for nome, fonte in MODULOS_NOVOS.items():
+            (pasta / nome).write_bytes((RAIZ / "alteracoes/modulos" / fonte).read_bytes())
         substituicoes = {}
-        for nome in (*MODULOS, ARQUIVO_NOVO):
+        for nome in (*MODULOS, *MODULOS_NOVOS):
             codigo = compile((pasta / nome).read_bytes(), nome, "exec", optimize=2)
             substituicoes[nome + "c"] = importlib.util.MAGIC_NUMBER + bytes(12) + marshal.dumps(codigo)
         conteudo = io.BytesIO()
@@ -59,12 +64,12 @@ def recompilar(arquivo, fontes):
                         modificado = copy.copy(item)
                         modificado.size = len(dados)
                         saida.addfile(modificado, io.BytesIO(dados))
-                if set(substituicoes) != {ARQUIVO_NOVO + "c"}:
+                if set(substituicoes) != {nome + "c" for nome in MODULOS_NOVOS}:
                     raise ValueError("Conjunto de módulos inesperado")
-                novo = tarfile.TarInfo(ARQUIVO_NOVO + "c")
-                dados = substituicoes[novo.name]
-                novo.size = len(dados)
-                saida.addfile(novo, io.BytesIO(dados))
+                for nome, dados in substituicoes.items():
+                    novo = tarfile.TarInfo(nome)
+                    novo.size = len(dados)
+                    saida.addfile(novo, io.BytesIO(dados))
     arquivo.write_bytes(conteudo.getvalue())
 
 
